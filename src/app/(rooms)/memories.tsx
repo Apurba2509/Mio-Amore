@@ -1,0 +1,108 @@
+/** The album: what you want to keep, taped down page after page, and the bundle of letters. */
+import { FlashList } from '@shopify/flash-list';
+import { StatusBar } from 'expo-status-bar';
+import { useCallback, useMemo } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { useList, useThem, useToday } from '@/data';
+import { Letters, WriteSheet } from '@/features/memories/Letters';
+import { type Leaf, leaves, type Memory, onThisDay, yearsAgo } from '@/features/memories/months';
+import { addMemory, openMemory } from '@/features/memories/sheets';
+import { Shot, Spread } from '@/features/memories/Spread';
+import { DOCK_H } from '@/paper/Dock';
+import { Fibre, Ink, Keep, Label, Stitched, usePaper } from '@/paper/kit';
+import { sheet } from '@/paper/Over';
+
+function Then({ m, today }: { m: Memory; today: string }) {
+  const [p] = m.d.photos;
+  return (
+    <View style={s.then}>
+      {p ? <Shot photo={p} width={128} tilt={-4} onPress={() => openMemory(m.id)} /> : null}
+      <View style={s.thenWords}>
+        <Ink kind="label" faint>
+          {yearsAgo(m.d.day, today)}
+        </Ink>
+        <Ink kind="h2">{m.d.title ?? 'This day'}</Ink>
+        {m.d.note ? (
+          <Ink kind="hand" numberOfLines={3}>
+            {m.d.note}
+          </Ink>
+        ) : null}
+        <Stitched title="Look at it" onPress={() => openMemory(m.id)} />
+      </View>
+    </View>
+  );
+}
+
+export default function Memories() {
+  const t = usePaper();
+  const inset = useSafeAreaInsets();
+  const them = useThem();
+  const today = useToday();
+  const all = useList('memory');
+  const reacts = useList('react');
+  const data = useMemo(() => leaves(all), [all]);
+  const loved = useMemo(() => new Set(reacts.filter((r) => r.d.e).map((r) => r.d.on)), [reacts]);
+  const then = useMemo(() => onThisDay(all, today)[0], [all, today]);
+  const render = useCallback(({ item }: { item: Leaf }) => {
+    if (item.t === 'head') {
+      return (
+        <View style={[s.head, { paddingTop: inset.top + 14 }]}>
+          <View style={s.top}>
+            <Ink kind="hello">Our album</Ink>
+            {all.length ? <Stitched title="Tape something down" onPress={() => void addMemory()} /> : null}
+          </View>
+          <Letters />
+          {then ? <Then m={then} today={today} /> : null}
+          {all.length ? null : (
+            <View style={s.empty}>
+              <Keep name="camera" size={200} />
+              <Ink kind="h2" center>
+                The first page is empty
+              </Ink>
+              <Ink soft center>
+                A blurry photo is enough. In a year you will be glad about it.
+              </Ink>
+              <Label title="Tape something down" onPress={() => void addMemory()} />
+              <Stitched title={`Or write ${them.name} a letter`} color={t.soft} onPress={() => sheet.open(<WriteSheet />)} />
+            </View>
+          )}
+        </View>
+      );
+    }
+    if (item.t === 'month') {
+      return (
+        <View style={s.month}>
+          <Ink kind="hello">{item.name}</Ink>
+          <Ink kind="small" faint>
+            {item.year}
+          </Ink>
+        </View>
+      );
+    }
+    return (
+      <View style={s.memory}>
+        <Spread m={item.m} side={item.side} loved={loved.has(item.id)} onOpen={openMemory} />
+      </View>
+    );
+  }, [all.length, inset.top, loved, t.soft, them.name, then, today]);
+  return (
+    <View style={[s.fill, { backgroundColor: t.ground }]}>
+      <StatusBar style={t.night ? 'light' : 'dark'} animated />
+      <Fibre />
+      <FlashList data={data} renderItem={render} keyExtractor={(l) => l.id} getItemType={(l) => (l.t === 'memory' ? `m${Math.min(3, l.m.d.photos.length)}` : l.t)} extraData={render} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: DOCK_H + inset.bottom + 40 }} />
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  fill: { flex: 1 },
+  head: { gap: 26 },
+  top: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', paddingHorizontal: 22 },
+  then: { flexDirection: 'row', alignItems: 'center', gap: 20, paddingHorizontal: 24 },
+  thenWords: { flex: 1, gap: 4 },
+  empty: { alignItems: 'center', gap: 10, paddingHorizontal: 40, paddingTop: 8 },
+  month: { flexDirection: 'row', alignItems: 'baseline', gap: 10, paddingHorizontal: 22, paddingTop: 34, paddingBottom: 4 },
+  memory: { paddingHorizontal: 22, paddingVertical: 14, width: '100%', maxWidth: 664, alignSelf: 'center' },
+});

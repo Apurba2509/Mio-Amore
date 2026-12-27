@@ -1,0 +1,139 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { cleanCode, coupleKey, keyId, newCode, newKeyPair, passwordKeys, prettyCode, privFromRecovery, recoveryCode, safetySigns, seal, sealJson, selfKey, toHex, unseal, unsealJson, WrongKey } from '@/data/crypto';
+import { MemoryDb, newId, Store } from '@/data/store';
+import type { AnyDoc } from '@/data/types';
+
+import { nodeAes } from '../helpers';
+
+test('both people arrive at the same key, and nobody else does', () => {
+  const [a, b, c] = [newKeyPair(nodeAes), newKeyPair(nodeAes), newKeyPair(nodeAes)];
+  const k = coupleKey(a.priv, b.pub, 'x');
+  assert.deepEqual(k, coupleKey(b.priv, a.pub, 'x'));
+  assert.notDeepEqual(k, coupleKey(c.priv, b.pub, 'x'));
+  assert.notDeepEqual(k, coupleKey(a.priv, b.pub, 'another couple'));
+  assert.deepEqual(safetySigns(k, 24), safetySigns(k, 24));
+  assert.notDeepEqual(selfKey(a.priv, 'a'), selfKey(b.priv, 'b'));
+});
+
+test('boxes open only with the right key, in the right place, untouched', async () => {
+  const [k, other] = [nodeAes.random(32), nodeAes.random(32)];
+  const box = await sealJson(nodeAes, k, { hi: 'মিস করছি 🩷' }, 'doc1');
+  assert.deepEqual(await unsealJson(nodeAes, [other, k], box, 'doc1'), { hi: 'মিস করছি 🩷' });
+  await assert.rejects(unseal(nodeAes, [other], box, 'doc1'), (e) => e instanceof WrongKey && e.needs === keyId(k));
+  await assert.rejects(unseal(nodeAes, [k], box, 'doc2'), 'moved to another document');
+  box[box.length - 1] ^= 1;
+  await assert.rejects(unseal(nodeAes, [k], box, 'doc1'), 'tampered with');
+  const same = await seal(nodeAes, k, new Uint8Array(3), 'x');
+  assert.notDeepEqual(same, await seal(nodeAes, k, new Uint8Array(3), 'x'), 'never the same twice');
+});
+
+test('the server is never told the password or the vault key', async () => {
+  const a = await passwordKeys('Me@Example.com ', 'gelato');
+  assert.deepEqual(a, await passwordKeys('me@example.com', 'gelato'));
+  assert.notEqual(a.login, toHex(a.vault).slice(0, 48));
+  assert.notEqual(a.login, (await passwordKeys('me@example.com', 'Gelato')).login);
+  assert.notEqual(a.login, (await passwordKeys('you@example.com', 'gelato')).login);
+});
+
+test('recovery code: survives messy typing, notices mistakes', () => {
+  for (let i = 0; i < 200; i++) {
+    const { priv } = newKeyPair(nodeAes);
+    const code = recoveryCode(priv);
+    assert.match(code, /^([0-9A-Z]{4} ){13}[0-9A-Z]{4}$/);
+    assert.deepEqual(privFromRecovery(code.toLowerCase().replace(/ /g, '-').replace(/0/g, 'o').replace(/1/g, 'l')), priv);
+    const at = (i * 5) % 70;
+    const wrong = code.slice(0, at) + (code[at] === ' ' ? ' ' : code[at] === 'Z' ? 'Y' : 'Z') + code.slice(at + 1);
+    if (wrong !== code) assert.equal(privFromRecovery(wrong), undefined);
+  }
+  assert.equal(privFromRecovery('hello'), undefined);
+});
+
+test('pairing codes', () => {
+  const seen = new Set<string>();
+  for (let i = 0; i < 3000; i++) {
+    const c = newCode(nodeAes);
+    assert.match(c, /^[2-9A-HJKMNP-TV-Z]{8}$/);
+    seen.add(c);
+  }
+  assert.equal(seen.size, 3000);
+  assert.equal(cleanCode(' k7qm-4xtr '), 'K7QM4XTR');
+  assert.equal(cleanCode('mioamore://join?code=K7QM-4XTR'), 'K7QM4XTR');
+  assert.equal(prettyCode('K7QM4XTR'), 'K7QM-4XTR');
+});
+
+const doc = (id: string, up: number, by = 'them', text = 't'): AnyDoc => ({ id, k: 'msg', by, at: 1, up, d: { t: 'text', text } });
+
+test('store: newest wins, deletions stick, ties agree on both phones', async () => {
+  const s = new Store(new MemoryDb());
+  await s.open('a', 'me');
+  s.applyRemote([doc('1', 5, 'them', 'new')]);
+  s.applyRemote([doc('1', 4, 'them', 'old')]);
+  assert.equal(s.get<'msg'>('1')!.d.text, 'new');
+  s.drop('1');
+  assert.equal(s.get('1'), undefined);
+  s.applyRemote([doc('1', 5, 'them', 'zombie')]);
+  assert.equal(s.get('1'), undefined);
+
+  const [x, y] = [new Store(new MemoryDb()), new Store(new MemoryDb())];
+  await x.open('x', 'a');
+  await y.open('y', 'b');
+  x.applyRemote([doc('t', 9, 'a', 'A')]); x.applyRemote([doc('t', 9, 'b', 'B')]);
+  y.applyRemote([doc('t', 9, 'b', 'B')]); y.applyRemote([doc('t', 9, 'a', 'A')]);
+  assert.equal(x.get<'msg'>('t')!.d.text, y.get<'msg'>('t')!.d.text);
+});
+
+test('store: a change made while sending is sent again', async () => {
+  const s = new Store(new MemoryDb());
+  await s.open('a', 'me');
+  const m = s.put('msg', { t: 'text', text: 'one' });
+  const sent = s.dirtyDocs(() => true)[0];
+  s.edit<'msg'>(m.id, { text: 'two' });
+  s.markClean(sent.id, sent.up);
+  assert.equal(s.dirtyDocs(() => true).length, 1);
+});
+
+test('store: everything is still there after closing the app', async () => {
+  const db = new MemoryDb();
+  const s = new Store(db);
+  await s.open('a', 'me');
+  for (let i = 0; i < 500; i++) s.put('msg', { t: 'text', text: `${i}` });
+  s.drop(s.list('msg')[0].id);
+  await s.settle();
+  const again = new Store(db);
+  await again.open('a', 'me');
+  assert.equal(again.list('msg').length, 499);
+  assert.equal(again.dirtyDocs(() => true).length, 500, 'unsent changes are remembered too');
+  await again.open('b', 'me');
+  assert.equal(again.list('msg').length, 0, 'accounts never mix');
+});
+
+test('store: lists keep their identity until something changes', async () => {
+  const s = new Store(new MemoryDb());
+  await s.open('a', 'me');
+  s.put('msg', { t: 'text', text: 'a' });
+  const l = s.list('msg');
+  s.put('mood', { m: 'happy' });
+  assert.equal(s.list('msg'), l);
+  s.put('msg', { t: 'text', text: 'b' });
+  assert.notEqual(s.list('msg'), l);
+});
+
+test('ids sort by time and do not repeat', () => {
+  const ids = Array.from({ length: 5000 }, () => newId());
+  assert.equal(new Set(ids).size, 5000);
+  assert.ok(newId(1000) < newId(2000) && newId(Date.now()) < newId(Date.now() + 1e11));
+});
+
+test('bytes become text in portions, however many there are', async () => {
+  const { fromCharCode } = String;
+  await import('@/data/bigstrings');
+  const codes = Array.from({ length: 300_000 }, (_, i) => (i * 7) % 256);
+  const text = String.fromCharCode.apply(null, codes);
+  assert.equal(text.length, codes.length);
+  assert.ok(codes.every((c, i) => text.charCodeAt(i) === c));
+  assert.equal(String.fromCharCode.apply(null, [109, 105, 111]), 'mio');
+  assert.equal(String.fromCharCode(97, 98), 'ab');
+  Reflect.deleteProperty(fromCharCode, 'apply');
+});

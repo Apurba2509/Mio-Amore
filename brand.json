@@ -1,0 +1,13 @@
+{
+  "name": "Mio Amore",
+  "slug": "mio-amore",
+  "scheme": "mioamore",
+  "id": "com.mioamore.app",
+  "tagline": "A little place for two",
+  "partnerFallback": "Amore",
+  "splash": {
+    "light": "#F7EEE2",
+    "dark": "#211718"
+  },
+  "colour": "#B0223C"
+}

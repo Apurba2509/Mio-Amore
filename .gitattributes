@@ -1,0 +1,13 @@
+# The same line endings for everybody, whatever computer they use.
+* text=auto eol=lf
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+
+# Never touch these.
+*.png binary
+*.jpg binary
+*.webp binary
+*.wav binary
+*.mp4 binary
+*.wasm binary
+*.pbf binary

@@ -1,0 +1,149 @@
+import assert from 'node:assert/strict';
+import { after, afterEach, test } from 'node:test';
+
+import { collection, disableNetwork, enableNetwork, getDocs, type Bytes } from 'firebase/firestore';
+
+import { fromUtf8, prettyCode } from '@/data/crypto';
+import { Trouble } from '@/data/session';
+
+import { couple, phone, signedUp, switchOff, until, wait } from '../helpers';
+
+afterEach(switchOff);
+after(() => setTimeout(() => process.exit(), 50));
+
+test('a fresh user signs up and gets a code; the other enters it; they are a couple', async () => {
+  const A = await signedUp('Asha');
+  assert.match(A.session.state.code!, /^[2-9A-HJKMNP-TV-Z]{8}$/);
+  // Something written before they ever met.
+  A.store.put('letter', { to: 'you', title: 'Before you', body: 'I kept a seat for you.', when: { t: 'now' }, paper: 0, seal: 0 }, { id: 'before' });
+
+  const B = await signedUp('Dev');
+  const seen = await B.session.readCode(`  ${prettyCode(A.session.state.code!).toLowerCase()} `);
+  assert.equal(seen.name, 'Asha');
+
+  let celebrated = 0;
+  A.session.onPaired(() => celebrated++);
+  B.session.onPaired(() => celebrated++);
+  await B.session.join(seen);
+  await until(() => celebrated === 2, 'both phones celebrate');
+
+  assert.equal(A.session.state.couple!.id, B.session.state.couple!.id);
+  assert.equal(A.session.state.couple!.them, B.session.state.uid);
+  assert.deepEqual(A.session.keys[0], B.session.keys[0], 'same key, never sent');
+  await until(() => B.store.get<'letter'>('before')?.d.body === 'I kept a seat for you.', 'the letter from before arrives');
+  await until(() => A.store.get<'person'>(`person:${B.session.state.uid}`)?.d.name === 'Dev', 'names arrive');
+  assert.equal(A.session.state.code, undefined, 'the code is used up');
+});
+
+test('messages, edits and deletions reach the other phone; private things never do', async () => {
+  const [A, B] = await couple();
+  const m = A.store.put('msg', { t: 'text', text: 'phuchka tonight?' });
+  await until(() => !!B.store.get(m.id), 'message arrives');
+  B.store.put('react', { on: m.id, e: 'heart' }, { id: `react:${m.id}:${B.store.me}` });
+  await until(() => A.store.list('react').length === 1, 'reaction comes back');
+  A.store.edit<'msg'>(m.id, { text: 'phuchka tonight!!' });
+  await until(() => B.store.get<'msg'>(m.id)?.d.text === 'phuchka tonight!!', 'edit arrives');
+  A.store.drop(m.id);
+  await until(() => !B.store.get(m.id), 'deletion arrives');
+
+  A.store.put('nick', { name: 'ring size 12' }, { me: true });
+  A.store.put('msg', { t: 'text', text: 'last one' }, { id: 'last' });
+  await until(() => !!B.store.get('last'), 'later message arrives');
+  assert.equal(B.store.list('nick').length, 0, 'my private notes stay mine');
+});
+
+test('the server only holds sealed boxes', async () => {
+  const [A] = await couple();
+  A.store.put('msg', { t: 'text', text: 'SECRET-PHRASE-42' }, { id: 'sealed' });
+  await until(() => !A.store.dirtyDocs(() => true).length, 'sent');
+  const snap = await getDocs(collection(A.fs, `couples/${A.session.state.couple!.id}/docs`));
+  assert.ok(snap.size > 0);
+  for (const d of snap.docs) {
+    assert.deepEqual(Object.keys(d.data()).sort(), ['by', 's', 'x']);
+    assert.ok(!fromUtf8((d.data().x as Bytes).toUint8Array()).includes('SECRET'));
+  }
+});
+
+test('codes: wrong, own, and already used ones are refused', async () => {
+  const [A, B, C] = await Promise.all([signedUp('Asha'), signedUp('Dev'), signedUp('Third')]);
+  const code = A.session.state.code!;
+  const is = (what: string) => (e: unknown) => e instanceof Trouble && e.what === what;
+  await assert.rejects(B.session.readCode('ABCD'), is('bad-code'));
+  await assert.rejects(B.session.readCode('ZZZZZZZZ'), is('bad-code'));
+  await assert.rejects(A.session.readCode(code), is('own-code'));
+  const [b, c] = [await B.session.readCode(code), await C.session.readCode(code)];
+  await B.session.join(b);
+  await assert.rejects(C.session.join(c), is('bad-code'));
+  // A new code makes the old one useless.
+  const old = C.session.state.code!;
+  await C.session.freshCode();
+  await assert.rejects(signedUp('Late').then((L) => L.session.readCode(old)), is('bad-code'));
+});
+
+test('two people entering each other’s code at the same moment still make one couple', async () => {
+  const [A, B] = await Promise.all([signedUp('Asha'), signedUp('Dev')]);
+  const [a, b] = [await A.session.readCode(B.session.state.code!), await B.session.readCode(A.session.state.code!)];
+  const r = await Promise.allSettled([A.session.join(a), B.session.join(b)]);
+  assert.ok(r.some((x) => x.status === 'fulfilled'));
+  await until(() => !!A.session.state.couple && !!B.session.state.couple, 'both paired');
+  assert.equal(A.session.state.couple!.id, B.session.state.couple!.id);
+});
+
+test('written offline, delivered later', async () => {
+  const [A, B] = await couple();
+  await disableNetwork(A.fs);
+  A.store.put('msg', { t: 'text', text: 'on the metro, no signal' }, { id: 'tunnel' });
+  await wait(400);
+  assert.equal(B.store.get('tunnel'), undefined);
+  assert.equal(A.store.get<'msg'>('tunnel')!.d.text, 'on the metro, no signal', 'visible to me straight away');
+  await enableNetwork(A.fs);
+  await until(() => !!B.store.get('tunnel'), 'arrives when back online', 15000);
+});
+
+test('photos survive the trip in pieces', async () => {
+  const [A, B] = await couple();
+  const bytes = new Uint8Array(2_300_000).map((_, i) => (i * 31) % 251);
+  const id = await A.blobs.put(bytes, 'jpg');
+  await until(() => A.blobs.waiting === 0, 'uploaded', 20000);
+  assert.equal(await B.blobs.uri(id), `mem:${id}`);
+  assert.deepEqual(Buffer.from(B.files.m.get(id)!).equals(Buffer.from(bytes)), true);
+});
+
+test('typing, holding hands and distance are live, and stop being shared when switched off', async () => {
+  const [A, B] = await couple();
+  A.live.set({ on: true, hold: Date.now(), spot: { lat: 22.5726, lng: 88.3639, at: Date.now() }, sharing: -1 }, true);
+  await until(() => !!B.live.theirs?.hold && !!B.live.theirs.spot, 'they feel it');
+  assert.equal(B.live.online, true);
+  A.live.set({ hold: undefined, spot: undefined, sharing: undefined }, true);
+  await until(() => !B.live.theirs?.hold && !B.live.theirs?.spot, 'and it stops');
+});
+
+test('leaving empties the shared space, and both can pair again', async () => {
+  const [A, B] = await couple();
+  const id = A.session.state.couple!.id;
+  A.store.put('msg', { t: 'text', text: 'mine' }, { id: 'a1' });
+  B.store.put('msg', { t: 'text', text: 'theirs' }, { id: 'b1' });
+  await until(() => !!A.store.get('b1') && !!B.store.get('a1'), 'exchanged');
+  await A.session.leave();
+  await until(() => !B.session.state.couple && !A.session.state.couple, 'both solo');
+  assert.ok(A.store.get('a1') && !A.store.get('b1'), 'I keep my words, not theirs');
+  await until(() => !!B.store.get('b1') && !B.store.get('a1'), 'same for them');
+  await until(() => !!A.session.state.code && !!B.session.state.code, 'new codes');
+  await assert.rejects(getDocs(collection(B.fs, `couples/${id}/docs`)));
+  const C = await signedUp('Mira');
+  await C.session.join(await C.session.readCode(A.session.state.code!));
+  await until(() => A.session.state.couple?.them === C.session.state.uid, 'a new beginning');
+});
+
+test('a phone with no server still works on its own', async () => {
+  const p = phone('solo');
+  const { Session } = await import('@/data/session');
+  const s = new Session({ store: p.store, blobs: p.blobs, live: p.live, aes: (await import('../helpers')).nodeAes, kv: p.kv, secrets: p.secrets });
+  await s.boot();
+  assert.equal(s.state.status, 'out');
+  await s.signUp({ name: 'Solo', email: '', password: '', look: { coat: 'milk', wear: 'none', dye: 'marina' } });
+  assert.equal(s.state.status, 'in');
+  assert.equal(s.state.local, true);
+  p.store.put('letter', { to: 'you', title: 't', body: 'b', when: { t: 'now' }, paper: 0, seal: 0 }, { id: 'l' });
+  assert.ok(p.store.get('l'));
+});

@@ -1,0 +1,155 @@
+/** The app's one set of data objects, and the hooks screens use to read them. */
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+
+import { AMORE } from '@/config/brand';
+import { dayOf } from '@/lib/dates';
+
+import { phoneAes } from './aes';
+import { Blobs } from './blobs';
+import { openCloud } from './cloud';
+import { PhoneDb } from './db';
+import { bytesOf, files } from './files';
+import { Gifts } from './gifts';
+import { kv } from './kv';
+import { Outbox } from './outbox';
+import { Live } from './live';
+import { DEFAULT_ME, DEFAULT_THEM, type Look } from './look';
+import { Piazza, type PiazzaApi, type PiazzaIdentity } from './piazza';
+import { secrets } from './secrets';
+import { Session } from './session';
+import { Store } from './store';
+import type { Doc, Kind, Uid } from './types';
+
+export const store = new Store(new PhoneDb());
+export const blobs = new Blobs(files, phoneAes, kv);
+export const live = new Live();
+export const gifts = new Gifts(store, kv);
+export const cloud = openCloud();
+export const session = new Session({ store, blobs, live, gifts, aes: phoneAes, kv, secrets, cloud });
+export { bytesOf, files, kv };
+export { AMORE };
+
+/* --------------------------------------------------------------- hooks */
+
+export const useSession = () => useSyncExternalStore(session.subscribe, () => session.state, () => session.state);
+
+export function useList<K extends Kind>(kind: K): Doc<K>[] {
+  const sub = useCallback((f: () => void) => store.subscribe(kind, f), [kind]);
+  const get = useCallback(() => store.list(kind), [kind]);
+  return useSyncExternalStore(sub, get, get);
+}
+
+export function useDoc<K extends Kind>(kind: K, id: string | undefined): Doc<K> | undefined {
+  const sub = useCallback((f: () => void) => store.subscribe(kind, f), [kind]);
+  const get = useCallback(() => (id ? store.get<K>(id) : undefined), [id]);
+  return useSyncExternalStore(sub, get, get);
+}
+
+export interface Someone {
+  uid: Uid | undefined;
+  name: string;
+  look: Look;
+  birthday?: string;
+  /** False while the seat next to you is still empty. */
+  here: boolean;
+}
+
+/** The same two people, for code that runs without a screen: widgets, notifications, the background. */
+export const meNow = (): Someone => {
+  const { uid } = session.state;
+  const d = uid ? store.get<'person'>(`person:${uid}`)?.d : undefined;
+  return { uid, name: d?.name || 'You', look: d?.look ?? DEFAULT_ME, birthday: d?.birthday, here: true };
+};
+export const themNow = (): Someone => {
+  const { uid, couple } = session.state;
+  const d = couple ? store.get<'person'>(`person:${couple.them}`)?.d : undefined;
+  const nick = uid ? store.get<'nick'>(`nick:${uid}`)?.d.name : undefined;
+  return { uid: couple?.them, name: nick || d?.name || AMORE, look: d?.look ?? DEFAULT_THEM, birthday: d?.birthday, here: !!couple };
+};
+
+export function useMe(): Someone {
+  const { uid } = useSession();
+  const d = useDoc('person', uid && `person:${uid}`)?.d;
+  return useMemo(() => ({ uid, name: d?.name || 'You', look: d?.look ?? DEFAULT_ME, birthday: d?.birthday, here: true }), [d, uid]);
+}
+
+/** Your person. Their own name once they join, or whatever you call them. */
+export function useThem(): Someone {
+  const { uid, couple } = useSession();
+  const d = useDoc('person', couple && `person:${couple.them}`)?.d;
+  const nick = useDoc('nick', uid && `nick:${uid}`)?.d.name;
+  return useMemo(
+    () => ({ uid: couple?.them, name: nick || d?.name || AMORE, look: d?.look ?? DEFAULT_THEM, birthday: d?.birthday, here: !!couple }),
+    [couple, d, nick],
+  );
+}
+
+export const useHome = () => useDoc('home', 'home')?.d;
+export const setHome = (patch: Partial<Doc<'home'>['d']>) =>
+  store.get('home') ? store.edit<'home'>('home', patch) : store.put('home', patch, { id: 'home' });
+
+let liveVersion = 0;
+live.subscribe(() => liveVersion++);
+export function useLive() {
+  useSyncExternalStore(live.subscribe, () => liveVersion, () => liveVersion);
+  return { mine: live.mine, theirs: live.theirs, online: live.online };
+}
+
+/** Local path for a photo, voice note or drawing. Downloads it if needed. */
+export function useBlob(id: string | undefined): string | undefined {
+  const [uri, setUri] = useState<string>();
+  useEffect(() => {
+    let on = true;
+    setUri(undefined);
+    if (!id) return;
+    if (/^(https?|file|data|blob|asset):|^\//.test(id)) setUri(id);
+    else void blobs.uri(id).then((u) => on && setUri(u));
+    return () => {
+      on = false;
+    };
+  }, [id]);
+  return uri;
+}
+
+/** Today's date, and it changes at midnight without reopening the app. */
+export function useToday() {
+  const [day, setDay] = useState(dayOf());
+  useEffect(() => {
+    const t = setInterval(() => setDay(dayOf()), 30_000);
+    return () => clearInterval(t);
+  }, []);
+  return day;
+}
+
+/* -------------------------------------------------------------- piazza */
+
+let piazzaReal: Piazza | undefined;
+let piazzaDemo: PiazzaApi | undefined;
+export const setDemoPiazza = (api: PiazzaApi | undefined) => {
+  piazzaDemo = api;
+};
+
+export function identity(): PiazzaIdentity {
+  const { uid = '', couple } = session.state;
+  const me = store.get<'person'>(`person:${uid}`)?.d;
+  const them = couple && store.get<'person'>(`person:${couple.them}`)?.d;
+  // Same order on both phones, so the couple's name never flips around.
+  const pair = [
+    { uid, name: me?.name ?? '', look: me?.look ?? DEFAULT_ME },
+    { uid: couple?.them ?? '', name: them?.name ?? '', look: them?.look ?? DEFAULT_THEM },
+  ].sort((a, b) => (a.uid < b.uid ? -1 : 1));
+  return { uid, couple: couple?.id ?? '', who: me?.name ?? '', look: me?.look ?? DEFAULT_ME, name: pair.map((p) => p.name).filter(Boolean).join(' & '), looks: pair.map((p) => p.look) };
+}
+
+/** The Piazza needs a couple and a connection. Undefined otherwise. */
+export function piazza(): PiazzaApi | undefined {
+  if (session.state.demo) return piazzaDemo;
+  if (!cloud || !session.state.couple || session.state.local) return undefined;
+  piazzaReal ??= new Piazza(cloud.fs, files, identity);
+  return piazzaReal;
+}
+export const outbox = new Outbox(kv, files, piazza, () => session.state.couple?.id ?? '');
+export const useOutbox = () => useSyncExternalStore(outbox.subscribe, outbox.list, outbox.list);
+session.beforeSweep = async (couple) => {
+  if (cloud) await (piazzaReal ??= new Piazza(cloud.fs, files, identity)).sweep(couple);
+};

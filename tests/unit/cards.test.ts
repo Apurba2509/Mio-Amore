@@ -1,0 +1,119 @@
+/** Notifications: what they say, when they whisper, and what never leaves the phone. */
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import type { AnyDoc, Kind } from '@/data/types';
+import { type Around, cardsFor, squareCard } from '@/features/out/cards';
+import { knock, knocker, WORTH } from '@/features/out/push';
+
+const NOW = new Date(2026, 11, 27, 18, 30).getTime();
+let n = 0;
+const doc = (k: Kind, d: object, o: Partial<AnyDoc> = {}) => ({ id: `${k}-${n++}`, k, by: 'them', at: NOW - 1000, up: NOW - 1000, d, ...o }) as AnyDoc;
+const around = (o: Partial<Around> = {}): Around => ({
+  me: 'me', name: 'Amore', hour: 18.5, now: NOW, unread: [], touches: [], question: { id: 'q1', done: false }, game: () => undefined,
+  prefs: { notifyChat: true, notifyTouches: true, notifyTogether: true, previews: true, quiet: true, quietFrom: 23, quietTo: 7 }, ...o,
+});
+
+test('three kisses and a hug are one card, and there is something to give back', () => {
+  const touches = ['kiss', 'hug', 'kiss', 'kiss'].map((k) => doc('touch', { k, n: 1 }));
+  const [c, ...more] = cardsFor(touches, around());
+  assert.equal(more.length, 0);
+  assert.equal(c.title, 'Amore sent you 3 kisses');
+  assert.equal(c.body, 'And is hugging you.');
+  assert.equal(c.back?.url, '/?back=kiss');
+  assert.equal(c.channel, 'touch');
+});
+
+test('messages pile up in one card, the last four of them', () => {
+  const msgs = ['a', 'b', 'c', 'd', 'e'].map((text) => doc('msg', { t: 'text', text }));
+  const [c] = cardsFor([msgs[4]], around({ unread: msgs as never }));
+  assert.equal(c.id, 'chat');
+  assert.equal(c.title, 'Amore, 5 new');
+  assert.equal(c.body, 'b\nc\nd\ne');
+});
+
+test('nothing rings for my own things, for what is gone, or for old history', () => {
+  assert.deepEqual(cardsFor([doc('msg', { t: 'text', text: 'mine' }, { by: 'me' }), doc('msg', { t: 'text', text: 'gone' }, { gone: 1 }), doc('letter', { when: { t: 'now' } }, { at: NOW - 9 * 86_400_000, up: NOW - 9 * 86_400_000 })], around()), []);
+});
+
+test('at night it whispers, and between two hours that cross midnight too', () => {
+  const kiss = [doc('touch', { k: 'kiss', n: 1 })];
+  for (const [hour, channel] of [[23.5, 'quiet'], [3, 'quiet'], [7, 'touch'], [12, 'touch']] as const) assert.equal(cardsFor(kiss, around({ hour }))[0].channel, channel, `${hour}`);
+  assert.equal(cardsFor(kiss, around({ hour: 3, prefs: { ...around().prefs, quiet: false } }))[0].channel, 'touch');
+});
+
+test('without previews there is one sentence that gives nothing away', () => {
+  const cards = cardsFor([doc('msg', { t: 'text', text: 'our secret' }), doc('mood', { m: 'sad', note: 'bad day' }), doc('touch', { k: 'kiss', n: 1 })], around({ prefs: { ...around().prefs, previews: false } }));
+  assert.equal(cards.length, 1);
+  assert.doesNotMatch(JSON.stringify(cards), /secret|bad day|Amore sent|kiss/);
+});
+
+test('every switch does what it says', () => {
+  const all = [doc('msg', { t: 'text', text: 'hi' }), doc('mood', { m: 'happy' }), doc('touch', { k: 'hug', n: 1 })];
+  const ids = (p: Partial<Around['prefs']>) => cardsFor(all, around({ prefs: { ...around().prefs, ...p } })).map((c) => c.id);
+  assert.deepEqual(ids({}), ['chat', 'touch', 'mood']);
+  assert.deepEqual(ids({ notifyChat: false }), ['touch', 'mood']);
+  assert.deepEqual(ids({ notifyTouches: false }), ['chat', 'mood']);
+  assert.deepEqual(ids({ notifyTogether: false }), ['chat', 'touch']);
+});
+
+test('a surprise is announced without saying what it is, and a silent one not at all', () => {
+  const opens = NOW + 6 * 86_400_000;
+  const [c] = cardsFor([doc('gift', { of: 'letter-9', opens, wrapped: 1 })], around());
+  assert.equal(c.title, 'Something from Amore');
+  assert.match(c.body!, /^A parcel\. It opens by itself on 2 January/);
+  assert.deepEqual(cardsFor([doc('gift', { of: 'letter-9', opens })], around()), []);
+});
+
+test('games: an invitation, my turn, and the end', () => {
+  const start = doc('game', { g: 'four' }, { id: 'g1' });
+  const move = doc('move', { game: 'g1', n: 2, v: 3 });
+  assert.equal(cardsFor([start], around({ game: () => ({ g: 'four', over: false }) }))[0].title, 'Amore wants to play');
+  assert.equal(cardsFor([move], around({ game: () => ({ g: 'four', over: false }) }))[0].title, 'Your turn');
+  const over = cardsFor([move, start], around({ game: () => ({ g: 'four', over: true }) }));
+  assert.equal(over.length, 1);
+  assert.equal(over[0].url, '/play/g1');
+});
+
+test('the square says one thing, however much happened there', () => {
+  const a = (k: 'love' | 'ask', who: string, at: number) => ({ id: who, k, from: who, who, looks: [], at });
+  assert.equal(squareCard([], true), undefined);
+  const c = squareCard([a('love', 'Mia & Luca', 1), a('ask', 'Nino & Sol', 2)], true)!;
+  assert.equal(c.title, 'Nino & Sol would like to look in');
+  assert.equal(c.body, 'And 1 more thing at your window.');
+  assert.doesNotMatch(JSON.stringify(squareCard([a('love', 'Mia & Luca', 1)], false)), /Mia/);
+});
+
+test('a knock carries nothing: no name, no text, no sort', () => {
+  for (const os of ['ios', 'android'] as const) {
+    const said = JSON.stringify(knock({ to: 'ExponentPushToken[abc]', os }));
+    assert.doesNotMatch(said, /Amore sent|kiss|msg|touch|uid|couple/);
+    assert.deepEqual(knock({ to: 'x', os }).data, { knock: 1 });
+  }
+  // Android gets no words at all. An app that is woken writes its own.
+  assert.ok(!('body' in knock({ to: 'x', os: 'android' })));
+});
+
+test('ten things in a row are one knock, after they have really been sent, and none while the other one is looking', async () => {
+  const posts: string[] = [];
+  let here = false;
+  let arrived = false;
+  const k = knocker({ address: () => (here ? undefined : { to: 'T', os: 'android' }), sent: async () => arrived, post: async (_u, b) => posts.push(b), wait: 15 });
+  const wait = () => new Promise((ok) => setTimeout(ok, 45));
+  for (let i = 0; i < 10; i++) k({ k: 'msg', by: 'me' });
+  await wait();
+  assert.equal(posts.length, 0, 'offline: nothing arrived, so there is nothing to fetch');
+  arrived = true;
+  for (let i = 0; i < 10; i++) k({ k: 'touch', by: 'me' });
+  await wait();
+  assert.equal(posts.length, 1);
+  here = true;
+  k({ k: 'msg', by: 'me' });
+  await wait();
+  k({ k: 'person', by: 'me' });
+  k({ k: 'msg', by: 'me', me: 1 });
+  here = false;
+  await wait();
+  assert.equal(posts.length, 1, 'private things and small print do not knock');
+  assert.ok(!WORTH.has('seen'));
+});

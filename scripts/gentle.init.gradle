@@ -1,0 +1,15 @@
+// Letting every C++ file compile at once runs a 16 GB laptop out of memory.
+allprojects {
+  plugins.withId('com.android.library') { gentle(delegate) }
+  plugins.withId('com.android.application') {
+    gentle(delegate)
+    // Windows stops at 260 letters per path. The app's own C++ folder is the
+    // deepest one, so it gets a short place next to the android folder.
+    delegate.android.externalNativeBuild.cmake.buildStagingDirectory = new File(delegate.rootDir.parentFile, 'x')
+    // Android's own style check of generated code: minutes of work, nothing we act on.
+    delegate.android.lint.checkReleaseBuilds = false
+  }
+}
+def gentle(p) {
+  p.android.defaultConfig.externalNativeBuild.cmake.arguments '-DCMAKE_JOB_POOLS=few=2', '-DCMAKE_JOB_POOL_COMPILE=few', '-DCMAKE_JOB_POOL_LINK=few'
+}

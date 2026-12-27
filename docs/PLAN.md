@@ -1,0 +1,210 @@
+# Mio Amore: what we are building, and where it stands
+
+This is the living list. It holds everything Apurba asked for, the ideas added
+along the way, and an honest status for each. Update it whenever something is
+finished, changed or thought of.
+
+Status words: **seen on Android** (used on an emulated phone, mostly with two real
+accounts), **seen in the browser**, **tested** (automatic tests only), **built**
+(written, nobody has watched it work), **open**. Written 27 December 2026.
+
+## What Apurba asked for
+
+| Asked for | Status |
+| --- | --- |
+| iPhone and Android from one React Native project | Android **seen** on an emulator, never on a real phone. iPhone: code is there, **never run** |
+| Sign up, get a code, partner enters it, a couple | **Seen on Android**, with the celebration on both sides. Signing in on a new phone too |
+| Optional login | **Seen**: "Just look around", or an account on this phone only that becomes real later |
+| Her name added later | "Amore" until then: `partnerFallback` in `brand.json` |
+| Texts | **Seen on Android**: text, photos both ways, voice, drawer. Stickers, drawings, folded notes, reactions, replies: **seen in the browser**. Messages for later: **built** |
+| Cute moments | Album and letters **seen in the browser** and opened on Android. Writing a letter, adding a memory by hand: **built** |
+| Live map, both walking, distance, time, the way | **Seen on Android**: real streets, both faces, on foot and by car, also with the app put away |
+| Mini games | Quilt **seen in the browser**. Pompoms, faces, draw and guess, know me: rules **tested**, boards **built** |
+| Small Instagram: photos, films, following couples | **Seen on Android**: window, film made small and posted in the background. Following, asking, blocking: **tested**, and seen with the pretend couples |
+| Meticulously designed notifications | **Seen on Android**, with their otter's face, quiet at night, kiss back. Within about 15 minutes; within seconds only after docs/SETUP.md step 3 |
+| Home-screen widgets | Days and countdown **seen on Android**. Mood and photo: pictures seen, not hung up. iPhone: **built** |
+| Days and years together | **Seen on Android** |
+| Dates, countdowns on widgets and in notifications | **Seen** on Home, widget and in a notification. The planned morning reminders: **tested**, not yet watched arriving |
+| For both, only me, or a surprise | Dates, letters, photos: **tested**. The choice when posting to the square: **built** |
+| No AI look, crafted | A rule for every screen: docs/DESIGN.md |
+| Smooth, familiar to our generation | Home measured on Android: 57 frames a second scrolling. The newer rooms have **not been measured** |
+| Uploading never feels like waiting | **Seen on Android**: a post is in the feed at once and went on by itself after the app was replaced |
+| Documentation for other AI models | This folder, AGENTS.md, and a README in `src/features/out` |
+
+## Still open, in this order
+
+1. Watch on Android: the lock, the four other games, Fingertips, holding hands,
+   writing a letter, adding a memory, messages for later, the photo and mood
+   widgets, a planned reminder, and the last change to the square (it opens with
+   what the phone already knows).
+2. Pictures for the four widgets in Android's list of widgets. Now it shows the
+   app's icon there (`previewImage` in `res/xml/*_info.xml`, through a config plugin).
+3. Measure scrolling in chat, album and square.
+4. Look at it on a real Android phone, and listen to the sounds.
+5. Everything that needs an account or money: docs/SETUP.md.
+6. New previews in `docs/preview` (they still show only Home).
+
+To try two people on one computer: `tests/robot.ts` is a second person made of code.
+
+## How it must feel
+
+Apurba's words, 26 December 2026: "smooth af", the best UI and UX, made for our
+generation, and nothing may ever look stuck. For every screen that means:
+
+1. **Everything answers at once.** A tap moves something in the same instant.
+   Screens open with what the phone already has. No blank page, no spinner in
+   the middle of the screen.
+2. **Done means done.** Sending, loving, answering and posting show the finished
+   result straight away. The network catches up later, unseen. Undo instead of
+   "Are you sure?" wherever it can be undone.
+3. **Things travel, they do not swap.** A photo grows out of the place where it
+   lay, a letter unfolds, a sheet of paper slides in. Every movement can be
+   caught halfway and thrown back.
+4. **The gestures people already know.** Double tap to love, swipe to reply,
+   hold to react, swipe between photos, pull down to close, hold for a preview,
+   swipe back from the edge.
+5. **Measured, not claimed.** Steady 60 frames a second while scrolling on an
+   ordinary Android phone, checked with real numbers before a screen counts as
+   finished. The phone's "reduce motion" setting is respected.
+
+### Posting without waiting
+
+- The moment a photo or video is picked it is made smaller and starts uploading,
+  while the caption is still being written.
+- On "Share" the post is simply there, playing from the phone's own file. The
+  person who posted sees nothing but a finished post.
+- Uploads go in small pieces and remember which pieces arrived. Lost signal,
+  a locked screen or a closed app cost nothing: it carries on by itself.
+- Others see the post only when it is complete, so nobody meets a broken video.
+- Only after many failed tries, a small quiet "Not sent yet, tap to try again".
+  Never a frozen bar, never a lost post.
+- Chat photos and voice notes work the same way.
+
+How it is made: `src/data/blobs.ts` keeps the queue. A file is saved on the phone
+and can be shown in the same moment; its encrypted pieces go out by themselves,
+and after an interruption they carry on with the piece that is missing. Long videos need the phone's own background upload, which
+works only with ordinary file storage (Firebase Storage, Amazon S3 or similar).
+That can cost money, so it is a question for Apurba before reels are built.
+
+## Surprises: "for both of us" or "just me for now"
+
+Asked for on 26 December 2026. It belongs on everything that can be shared:
+photos, notes, letters, dates, wishes, songs and posts for the Piazza.
+
+**What you see.** A small luggage tag on the thing you are making. Turn it over
+to choose:
+
+- **For both of us.** As always.
+- **Just me for now.** It goes into your own drawer. Then, if you like, choose
+  when it comes out: when you decide, on a day and time, or when you both hold
+  your screens at the same moment.
+
+If a day is chosen, choose one more thing: **hidden** (your partner knows
+nothing) or **wrapped** (a parcel turns up on their countdown, with no hint of
+what is inside).
+
+**How it stays a real surprise.** Hiding something on the partner's screen is
+not enough, so it never gets to their phone early (`src/data/gifts.ts`):
+
+1. *Just me* is a document marked `me: 1`. It is sealed with a key only my phone
+   has and saved in my own drawer as a backup. The partner gets no document, no
+   badge, no count, and the bay does not grow until it is shown.
+2. With a time chosen, a sealed copy waits on the server. The rules refuse to
+   give it to the partner before that moment, by the server's own clock. It
+   opens on time even if my phone is switched off that day.
+3. Their phone knows that there is something, and when, but not what. If it is
+   not *wrapped*, the app does not mention it at all.
+4. Leaving the couple deletes unopened surprises.
+
+`tests/cloud/surprise.test.ts` and `gifts.test.ts` check all of this with two
+real accounts.
+
+## Dates, countdowns, widgets, notifications: one system
+
+A date is set once and everything else follows from it.
+
+- **Dates:** anniversaries (worked out alone), birthdays, a trip, the next time
+  you see each other, "nothing in particular, just Friday".
+- **On the widget:** the next date, or one you pick. For a reunion, the two
+  otters swim a little closer each day and hold hands on the last one.
+- **Notifications:** 30, 7, 3 and 1 day before, and on the morning itself. Each
+  date chooses its own; quiet hours are respected; a widget is never replaced by
+  a nagging reminder. The words change with the distance, and the picture is the
+  couple's own marbled paper.
+- **Surprises:** the partner's phone only ever says "Something is waiting for
+  you on Friday. No peeking."
+- Reminders are set on each phone itself, so they arrive without internet.
+  Which ones, when and with which words is decided in `src/features/out/reminders.ts`
+  (tested); `ring.ts` hands them to the phone. Never more than one a day,
+  never at night, and on the partner's birthday one just before midnight.
+
+How widgets and notifications are made: `src/features/out/README.md`.
+
+## The live map
+
+Asked for on 26 December 2026.
+
+**What you see.** A real street map in the app's own colours: cotton paper land,
+painted sea and rivers, streets like seams. Two felt faces stand where you are
+and glide along as you walk. Between them runs a red thread that follows the
+actual streets. Above it: how far, and how long on foot, by bike or by car.
+
+**What it does.**
+
+- Both positions update every few seconds while either of you is moving, and the
+  faces move smoothly in between. If one goes quiet it says so ("4 minutes ago")
+  and never pretends to be live.
+- The next turn is written out ("left into Park Street, 120 m"), and one button
+  hands the whole route to the phone's own maps app.
+- **Meet in the middle:** the app picks a point halfway along the route and leads
+  you both there.
+- **Home safe:** share one walk, until you arrive. It ends by itself.
+- Without internet: last known places, straight distance and an arrow.
+
+**Who sees whom.** Each person switches sharing on for themselves: while the map
+is open, for 15 minutes, for an hour, or until they arrive. It always shows that
+you are visible, and stopping is one tap. Positions are encrypted like
+everything else, so our server cannot read them.
+
+**How it is made.**
+
+- Positions travel through `src/data/live.ts` (`spot`), which already repeats
+  every 2.5 seconds while someone is active.
+- Map drawing: MapLibre, with tiles from OpenFreeMap. Its own page says there is
+  no limit on requests, commercial use is allowed, credit is required and there
+  is no guarantee it stays up (openfreemap.org, read 26 December 2026).
+- The way is worked out on the phone from the same map tiles, so there is no
+  route service, no limit and no cost (docs/ARCHITECTURE.md, "The map").
+
+## Ideas on the table
+
+Added on 26 December 2026, growing out of the surprises idea:
+
+- **Shake the parcel.** A wrapped surprise can be shaken. You feel it move in
+  your hand and hear something. It tells you nothing useful.
+- **Paws behind the back.** While you hide something, your otter on your
+  partner's screen stands with its paws behind its back.
+- **Open it together.** Some things only open while you both hold the screen.
+- **Seven little days.** The week before an anniversary, one small thing opens
+  each day. If you prepare nothing, the app offers your own old photos.
+- **Secret planner.** Three weeks before a birthday the app reminds only you,
+  with the little things you once noted: "peonies, not roses".
+- **Same day, both ways.** You both hide something for one date. They open at
+  the same moment.
+- **Letter to next year.** Sealed by both. Neither can open it early.
+- **On this day** as a taped photo on the widget.
+
+Earlier ideas, still planned: letters with wax seals and "open when" tags; a
+date deck; a wish list that turns into memories; a jar of reasons; a private
+notebook of little things; a mixtape; "home safe" walks; private cycle care;
+games (Four Scoops, noughts and crosses, pairs, doodle and guess, secret word,
+truth or dare, wheel, scoop stack, this or that, know me).
+
+## Rules we keep
+
+- Nothing punishes: no streaks to lose, no guilt, no sad otter because you were
+  busy.
+- Private things are encrypted before they leave the phone. We cannot read them.
+- Nothing is shared by default. Location, Piazza and cycle care start switched
+  off, and stopping is one tap.
+- The basics are never locked behind payment.

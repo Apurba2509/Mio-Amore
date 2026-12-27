@@ -1,0 +1,346 @@
+/**
+ * The beginning. It happens in the harbour itself: your otter floats next to a
+ * swim ring that is kept for somebody. What you choose on the page changes in
+ * the water, and when you enter a code, the ring turns into that person.
+ */
+import { StatusBar } from 'expo-status-bar';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BackHandler, type LayoutChangeEvent, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
+import Animated, { FadeInLeft, FadeInRight, FadeOut, useAnimatedStyle, useDerivedValue, useSharedValue, withSpring } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { AMORE, BRAND } from '@/config/brand';
+import { session, useSession } from '@/data';
+import type { Look } from '@/data/look';
+import type { CodePreview } from '@/data/session';
+import { openDemo } from '@/demo/seed';
+import { BayView, type BayHandle } from '@/features/home/BayView';
+import { skyGlow } from '@/features/home/Sky';
+import { Opening } from '@/features/Opening';
+import { feel } from '@/feel';
+import { Arrow } from '@/paper/Calendar';
+import { Field, Shake } from '@/paper/forms';
+import { Fibre, Ink, Label, Stitched, usePaper } from '@/paper/kit';
+import { slip } from '@/paper/Over';
+import { useSceneClock } from '@/scene/clock';
+import { useDaylight } from '@/scene/daylight';
+import type { Cast, EyesName, MouthName } from '@/scene/FeltOtter';
+import { css } from '@/scene/light';
+import { LIP } from '@/scene/Shoreline';
+import { SPRING } from '@/theme';
+
+import { CodeTag, shareCode } from './Code';
+import { EnterCode } from './Enter';
+import { EmailAndPassword, looksRight, Making } from './Login';
+import { sayTrouble } from './trouble';
+import { WoolBasket } from './Wool';
+
+type Step = 'hello' | 'name' | 'dress' | 'keep' | 'code' | 'enter' | 'who' | 'back' | 'lost';
+
+let shownOpening = false;
+
+export function Start({ onIn }: { onIn: () => void }) {
+  const { width, height } = useWindowDimensions();
+  const inset = useSafeAreaInsets();
+  const t = usePaper();
+  const { light } = useDaylight();
+  const { code } = useSession();
+  const sceneH = Math.round(Math.min(height * 0.58, width * 1.42));
+
+  /* --------------------------------------------------------------- pages */
+  const [steps, setSteps] = useState<Step[]>(['hello']);
+  const [way, setWay] = useState<1 | -1>(1);
+  const step = steps[steps.length - 1];
+  const go = useCallback((s: Step) => {
+    feel.paper();
+    setWay(1);
+    setSteps((l) => [...l, s]);
+  }, []);
+  const back = useCallback(() => {
+    feel.tick();
+    setWay(-1);
+    setSteps((l) => (l.length > 1 ? l.slice(0, -1) : l));
+  }, []);
+
+  /* -------------------------------------------------------- what is filled in */
+  const [name, setName] = useState('');
+  const [look, setLook] = useState<Look>({ coat: 'cocoa', wear: 'none', dye: 'marina' });
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [preview, setPreview] = useState<CodePreview>();
+  const withCode = useRef(false);
+  const recovery = useRef<(code?: string) => void>(undefined);
+  const [spare, setSpare] = useState('');
+
+  const [busy, setBusy] = useState(false);
+  const [part, setPart] = useState(0);
+  const [no, setNo] = useState(0);
+  const [sad, setSad] = useState(false);
+  useEffect(() => {
+    if (!sad) return;
+    const f = setTimeout(() => setSad(false), 2600);
+    return () => clearTimeout(f);
+  }, [sad]);
+  const missing = () => {
+    feel.oops();
+    setNo((n) => n + 1);
+  };
+  /** Does something that may take a moment or go wrong. */
+  const attempt = async (work: () => Promise<void>) => {
+    if (busy) return;
+    setBusy(true);
+    setPart(0);
+    try {
+      await work();
+    } catch (e) {
+      setSad(true);
+      sayTrouble(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (steps.length < 2 || busy) return busy;
+      back();
+      return true;
+    });
+    return () => sub.remove();
+  }, [back, busy, steps.length]);
+
+  /* --------------------------------------------------------------- actions */
+  const begin = () => {
+    withCode.current = false;
+    go('name');
+  };
+  const signUp = (skip: boolean) =>
+    attempt(async () => {
+      await session.signUp({ name, email, password, look, here: skip }, setPart);
+      feel.yay();
+      if (skip || session.state.local) return onIn();
+      // There is an account now, so there is no way back to making one.
+      setWay(1);
+      setSteps([withCode.current ? 'enter' : 'code']);
+    });
+  const signIn = () =>
+    attempt(async () => {
+      await session.signIn(email, password, setPart, () => new Promise<string | undefined>((ok) => {
+        recovery.current = ok;
+        go('lost');
+      }));
+      feel.yay();
+      onIn();
+    });
+  const found = useCallback((p: CodePreview) => {
+    setPreview(p);
+    go('who');
+  }, [go]);
+  const wrong = useCallback(() => setSad(true), []);
+  const join = () =>
+    attempt(async () => {
+      await session.join(preview!);
+      // From here on, the paper that is yours takes over the screen (Joined.tsx).
+    });
+  useEffect(() => {
+    if (step === 'code' && !code && session.hasCloud) void session.freshCode().catch(() => {});
+  }, [code, step]);
+
+  /* ---------------------------------------------------------------- the bay */
+  const bay = useRef<BayHandle>(null);
+  const [painted, setPainted] = useState(false);
+  const [opened, setOpened] = useState(shownOpening);
+  const awake = useSharedValue(shownOpening);
+  const onPainted = useCallback(() => setPainted(true), []);
+  const onOpened = useCallback(() => {
+    shownOpening = true;
+    awake.set(true);
+    setOpened(true);
+  }, [awake]);
+  useEffect(() => {
+    const f = setTimeout(onPainted, 2600);
+    return () => clearTimeout(f);
+  }, [onPainted]);
+  const time = useSceneClock(() => {
+    'worklet';
+    return !awake.get();
+  });
+  const face: [EyesName, MouthName] = sad ? ['flat_sad', 'frown'] : step === 'name' && name.trim() ? ['happy', 'smile'] : step === 'dress' ? ['happy', 'w'] : step === 'who' ? ['sparkle', 'smile'] : busy ? ['sleep', 'w'] : ['dot', 'w'];
+  const [eyes, mouth] = face;
+  const cast: Cast = useMemo(() => ({ ...look, eyes, mouth, blush: step === 'who' ? 2 : 1 }), [eyes, look, mouth, step]);
+  const them: Cast | undefined = useMemo(() => (step === 'who' && preview ? { ...(preview.look ?? { coat: 'honey', wear: 'none', dye: 'cherry' }), eyes: busy ? 'happy' : 'dot', mouth: 'w', blush: 1 } : undefined), [busy, preview, step]);
+  const dress = (l: Look) => {
+    setLook(l);
+    bay.current?.hop('me');
+  };
+
+  /* --------------------------------------------- the page makes room for itself */
+  const [need, setNeed] = useState(0);
+  const cut = Math.max(0, Math.min(sceneH * 0.52, need - (height - sceneH - LIP)));
+  const rise = useDerivedValue(() => withSpring(cut, SPRING.gentle));
+  const kb = useReanimatedKeyboardAnimation();
+  const up = useAnimatedStyle(() => ({ transform: [{ translateY: -Math.min(rise.get() - kb.height.get(), sceneH - inset.top - 14) }] }));
+  const words = useAnimatedStyle(() => ({ opacity: 1 - Math.min(1, (rise.get() - kb.height.get()) / 60) }));
+
+  const progress = <Making part={busy ? part : 0} width={Math.min(width, 560) - 44} />;
+  const page = (): ReactNode => {
+    switch (step) {
+      case 'hello':
+        return (
+          <>
+            <Ink kind="h1">Somebody has a seat next to you.</Ink>
+            <Ink soft>One person. One harbour that grows with every kiss, letter and photo you two share.</Ink>
+            <Label title="Begin" onPress={begin} style={s.main} />
+            <View style={s.links}>
+              <Stitched title="They gave me a code" onPress={() => { withCode.current = true; go('name'); }} />
+              <Stitched title="I have been here before" onPress={() => (session.hasCloud ? go('back') : slip({ keep: 'letter', title: 'No server yet', body: 'This version keeps everything on this phone, so there is nothing to come back to yet.' }))} />
+              <Stitched
+                title="Just look around"
+                color={t.soft}
+                onPress={async () => {
+                  await session.startDemo(openDemo);
+                  onIn();
+                }}
+              />
+            </View>
+          </>
+        );
+      case 'name':
+        return (
+          <>
+            <Ink kind="h1">What does your person call you?</Ink>
+            <Shake n={no}>
+              <Field value={name} onChangeText={setName} placeholder="your name" focusAfter={380} maxLength={24} autoCapitalize="words" autoComplete="given-name" returnKeyType="next" onSubmitEditing={() => (name.trim() ? go('dress') : missing())} accessibilityLabel="Your name" style={s.name} />
+            </Shake>
+            <Label title="That is me" onPress={() => (name.trim() ? go('dress') : missing())} style={s.main} />
+          </>
+        );
+      case 'dress':
+        return (
+          <>
+            <Ink kind="h2">Pick your wool, {name.trim()}</Ink>
+            <WoolBasket look={look} onChange={dress} />
+            <Label title="Ready" onPress={() => (session.hasCloud ? go('keep') : void signUp(true))} style={s.main} />
+          </>
+        );
+      case 'keep':
+        return (
+          <>
+            <Ink kind="h2">Keep your place</Ink>
+            <Ink soft>So nothing is lost when a phone is. What you two share is locked before it leaves your hands. Not even we can read it.</Ink>
+            <EmailAndPassword email={email} password={password} onEmail={setEmail} onPassword={setPassword} fresh busy={busy} n={no} />
+            {progress}
+            <Label title={busy ? 'Making your key' : 'Keep it safe'} onPress={() => (looksRight(email, password) ? void signUp(false) : missing())} style={s.main} />
+            <Stitched title="Not now, only on this phone" color={t.soft} onPress={() => void signUp(true)} style={s.middle} />
+          </>
+        );
+      case 'code':
+        return (
+          <>
+            <Ink kind="h2">Now bring your person</Ink>
+            <Ink soft>Whoever enters this code gets the seat next to you. You will both see it happen.</Ink>
+            <CodeTag code={code} />
+            <Label title="Send it to them" onPress={() => (code ? void shareCode(code) : missing())} style={s.main} />
+            <View style={s.links}>
+              <Stitched title="They gave me one" onPress={() => go('enter')} />
+              <Stitched title="Go in already" color={t.soft} onPress={onIn} />
+            </View>
+          </>
+        );
+      case 'enter':
+        return (
+          <>
+            <EnterCode onFound={found} onWrong={wrong} />
+            <Stitched title="I would rather give them mine" color={t.soft} onPress={() => go('code')} style={s.middle} />
+          </>
+        );
+      case 'who':
+        return (
+          <>
+            <Ink kind="h1">{preview?.name ? `Is ${preview.name} your person?` : 'Is this your person?'}</Ink>
+            <Ink soft>From now on this harbour belongs to the two of you. A place is only ever for two.</Ink>
+            <Label title={busy ? 'Holding hands' : preview?.name ? `Yes, that is ${preview.name}` : 'Yes'} onPress={() => void join()} style={s.main} />
+            <Stitched title="No, wrong code" color={t.soft} onPress={back} style={s.middle} />
+          </>
+        );
+      case 'back':
+        return (
+          <>
+            <Ink kind="h2">Welcome home</Ink>
+            <EmailAndPassword email={email} password={password} onEmail={setEmail} onPassword={setPassword} busy={busy} n={no} />
+            {progress}
+            <Label title={busy ? 'Unlocking' : 'Open the door'} onPress={() => (email.trim() && password ? void signIn() : missing())} style={s.main} />
+            <Stitched
+              title="I forgot my password"
+              color={t.soft}
+              style={s.middle}
+              onPress={() => (email.trim() ? void attempt(async () => {
+                await session.forgot(email);
+                slip({ keep: 'letter', title: 'Look in your email', body: 'There is a way in waiting for you.', ms: 5000 });
+              }) : missing())}
+            />
+          </>
+        );
+      case 'lost':
+        return (
+          <>
+            <Ink kind="h2">This phone does not have your key yet</Ink>
+            <Ink soft>Your new password opens the door, but not the old things. Your recovery code does. Without it, your person can hand you everything the two of you share.</Ink>
+            <Shake n={no}>
+              <Field value={spare} onChangeText={setSpare} placeholder="recovery code" autoCapitalize="characters" autoCorrect={false} multiline accessibilityLabel="Recovery code" />
+            </Shake>
+            <Label title="Use it" onPress={() => (spare.trim() ? recovery.current?.(spare) : missing())} style={s.main} />
+            <Stitched title="I do not have it" color={t.soft} onPress={() => recovery.current?.(undefined)} style={s.middle} />
+          </>
+        );
+    }
+  };
+
+  const ink = css(light.ink);
+  return (
+    <View style={[s.fill, { backgroundColor: t.ground }]}>
+      <StatusBar style={light.ink[0] > 0.6 ? 'light' : 'dark'} animated />
+      <Animated.View style={up}>
+        <View style={{ height: sceneH, zIndex: 1 }}>
+          <BayView ref={bay} width={width} height={sceneH} level={13} time={time} me={cast} them={them} apart={busy ? 0 : 0.3} theyHold={false} onTapMe={() => bay.current?.hop('me')} onTapThem={() => bay.current?.hop('them')} onReady={onPainted} />
+          <Animated.View style={[s.sky, { paddingTop: inset.top + Math.max(10, sceneH * 0.05) }, words]}>
+            <Ink kind="logo" color={ink} style={skyGlow(light)}>
+              {BRAND.name}
+            </Ink>
+            <Ink kind="h3" color={ink} style={skyGlow(light)}>
+              {step === 'who' && preview?.name ? `${name.trim() || 'You'} and ${preview.name}` : step === 'hello' ? 'A little place for two' : `${name.trim() || 'You'} and ${AMORE}`}
+            </Ink>
+          </Animated.View>
+        </View>
+        <View style={[s.page, { backgroundColor: t.ground, minHeight: height }]}>
+          <Fibre />
+          <Animated.View key={step + steps.length} entering={(way > 0 ? FadeInRight : FadeInLeft).duration(300)} exiting={FadeOut.duration(120)}>
+            <View style={[s.in, { paddingBottom: inset.bottom + 20 }]} onLayout={(e: LayoutChangeEvent) => setNeed(e.nativeEvent.layout.height)}>
+              {steps.length > 1 && !busy ? (
+                <View style={s.back}>
+                  <Arrow to={-1} onPress={back} label="Back" />
+                </View>
+              ) : null}
+              {page()}
+            </View>
+          </Animated.View>
+        </View>
+      </Animated.View>
+      {opened ? null : <Opening width={width} height={height} to={sceneH + LIP} ready={painted} time={time} light={light} page={t} onOpen={noop} onDone={onOpened} />}
+    </View>
+  );
+}
+const noop = () => {};
+
+const s = StyleSheet.create({
+  fill: { flex: 1, overflow: 'hidden' },
+  sky: { position: 'absolute', left: 0, right: 0, top: 0, alignItems: 'center', pointerEvents: 'none' },
+  page: { zIndex: 2, marginTop: LIP },
+  in: { paddingHorizontal: 22, paddingTop: 2, gap: 14, width: '100%', maxWidth: 560, alignSelf: 'center' },
+  back: { marginLeft: -4, marginBottom: -8 },
+  main: { alignSelf: 'center', marginTop: 4 },
+  middle: { alignSelf: 'center' },
+  links: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: 26, rowGap: 14, marginTop: 2 },
+  name: { fontSize: 32, lineHeight: 46 },
+});

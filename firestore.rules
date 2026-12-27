@@ -1,0 +1,263 @@
+rules_version = '2';
+
+// Mio Amore security rules.
+//
+// Two worlds live here and never mix:
+//   couples/…   private. Sealed on the phone before it arrives. Only the two members.
+//   profiles/…  the Piazza. Posts for followers, readable by the couples they accept.
+//
+// `members/{uid}` is the single fact that says which couple a person is in.
+// It can only be created once per person, which is what makes "one couple at a
+// time" true even if two people enter codes at the same moment.
+
+service cloud.firestore {
+  match /databases/{db}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function me() { return request.auth.uid; }
+    function membership() { return get(/databases/$(db)/documents/members/$(request.auth.uid)).data.couple; }
+    function isMember(couple) {
+      return signedIn()
+        && exists(/databases/$(db)/documents/members/$(request.auth.uid))
+        && membership() == couple;
+    }
+    function text(v, max) { return v is string && v.size() <= max; }
+
+    /* ------------------------------------------------------- my account */
+
+    match /users/{uid} {
+      allow read, delete: if signedIn() && me() == uid;
+      allow create, update: if signedIn() && me() == uid
+        && request.resource.data.keys().hasOnly(['pub', 'vault', 'at'])
+        && request.resource.data.pub is bytes && request.resource.data.pub.size() == 32
+        && request.resource.data.vault is bytes && request.resource.data.vault.size() < 400;
+
+      match /docs/{id} {
+        allow read, delete: if signedIn() && me() == uid;
+        allow create, update: if signedIn() && me() == uid && sealed();
+      }
+      match /blobs/{id} {
+        allow read, delete: if signedIn() && me() == uid;
+        allow create, update: if signedIn() && me() == uid && piece();
+      }
+    }
+
+    function sealed() {
+      return request.resource.data.keys().hasOnly(['s', 'by', 'x'])
+        && request.resource.data.by == me()
+        && request.resource.data.s == request.time
+        && request.resource.data.x is bytes
+        && request.resource.data.x.size() < 200000;
+    }
+    function piece() {
+      return request.resource.data.keys().hasOnly(['by', 'i', 'n', 's', 'x'])
+        && request.resource.data.by == me()
+        && request.resource.data.n <= 40
+        && request.resource.data.x is bytes
+        && request.resource.data.x.size() < 1000000;
+    }
+
+    /* ----------------------------------------------------- pairing codes */
+
+    match /codes/{code} {
+      // Knowing the code is the permission. Codes can never be listed.
+      allow get: if signedIn();
+      allow create: if signedIn()
+        && code.matches('^[2-9A-HJKMNP-TV-Z]{8}$')
+        && request.resource.data.keys().hasOnly(['uid', 'name', 'look', 'pub', 'at'])
+        && request.resource.data.uid == me()
+        && text(request.resource.data.name, 40)
+        && request.resource.data.pub is bytes && request.resource.data.pub.size() == 32;
+      // The owner can replace it, and joining uses it up.
+      allow delete: if signedIn() && (
+        resource.data.uid == me()
+        || getAfter(/databases/$(db)/documents/couples/$(getAfter(/databases/$(db)/documents/members/$(me())).data.couple)).data.code == code
+      );
+    }
+
+    match /members/{uid} {
+      allow get: if signedIn() && me() == uid;
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['couple'])
+        && getAfter(/databases/$(db)/documents/couples/$(request.resource.data.couple)).data.members.hasAll([uid, me()])
+        && !exists(/databases/$(db)/documents/couples/$(request.resource.data.couple));
+      // Both phones may tidy up at once, so removing what is already gone is fine.
+      allow delete: if signedIn()
+        && (resource == null || get(/databases/$(db)/documents/couples/$(resource.data.couple)).data.members.hasAny([me()]));
+    }
+
+    /* ------------------------------------------------------- the couple */
+
+    match /couples/{couple} {
+      // A couple that does not exist is simply "not found", not "forbidden".
+      allow get: if signedIn() && (resource == null || resource.data.members.hasAny([me()]));
+
+      // Only by using up a real code, and only for the code's owner and me.
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['members', 'pubs', 'code', 'at'])
+        && request.resource.data.members.size() == 2
+        && request.resource.data.members[1] == me()
+        && request.resource.data.members[0] != me()
+        && get(/databases/$(db)/documents/codes/$(request.resource.data.code)).data.uid == request.resource.data.members[0]
+        && get(/databases/$(db)/documents/codes/$(request.resource.data.code)).data.pub == request.resource.data.pubs[request.resource.data.members[0]]
+        && !existsAfter(/databases/$(db)/documents/codes/$(request.resource.data.code))
+        && getAfter(/databases/$(db)/documents/members/$(request.resource.data.members[0])).data.couple == couple
+        && getAfter(/databases/$(db)/documents/members/$(me())).data.couple == couple;
+
+      // Afterwards: replace my own public key, or end it. Nothing else.
+      allow update: if signedIn() && resource.data.members.hasAny([me()]) && (
+        (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pubs'])
+          && request.resource.data.pubs.diff(resource.data.pubs).affectedKeys().hasOnly([me()])
+          && request.resource.data.pubs[me()] is bytes && request.resource.data.pubs[me()].size() == 32)
+        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ended'])
+          && request.resource.data.ended == true)
+      );
+      allow delete: if signedIn() && resource.data.members.hasAny([me()]) && resource.data.ended == true;
+
+      match /docs/{id} {
+        allow read, delete: if isMember(couple);
+        allow create, update: if isMember(couple) && sealed();
+      }
+      // Photos and voices can be fetched by name, but never listed: a picture kept
+      // for a surprise lies here already, and nobody can stumble over it. The names
+      // are long and random. Only when a couple ends may the list be read, to empty it.
+      match /blobs/{id} {
+        allow get, delete: if isMember(couple);
+        allow list: if isMember(couple) && get(/databases/$(db)/documents/couples/$(couple)).data.get('ended', false) == true;
+        allow create, update: if isMember(couple) && piece();
+      }
+      // A surprise with a time on it. Nobody but its author gets it before that
+      // moment, by our clock and not the phone's. It can never be listed.
+      match /surprises/{id} {
+        allow get: if isMember(couple) && (resource == null || resource.data.by == me() || resource.data.opens <= request.time);
+        allow create, update: if isMember(couple)
+          && (resource == null || resource.data.by == me())
+          && request.resource.data.keys().hasOnly(['by', 's', 'opens', 'x'])
+          && request.resource.data.by == me() && request.resource.data.s == request.time
+          && request.resource.data.opens is timestamp
+          && request.resource.data.x is bytes && request.resource.data.x.size() < 200000;
+        allow delete: if isMember(couple);
+      }
+      match /live/{uid} {
+        allow read, delete: if isMember(couple);
+        allow create, update: if isMember(couple) && uid == me()
+          && request.resource.data.keys().hasOnly(['s', 'x']) && request.resource.data.x.size() < 4000;
+      }
+      match /handoff/{uid} {
+        allow get, delete: if isMember(couple);
+        allow list: if isMember(couple);
+        allow create, update: if isMember(couple) && uid != me()
+          && request.resource.data.keys().hasOnly(['by', 'x', 's']) && request.resource.data.by == me()
+          && request.resource.data.x.size() < 8000;
+      }
+    }
+
+    /* -------------------------------------------------------- the Piazza */
+
+    match /handles/{handle} {
+      allow get: if signedIn();
+      allow create: if isMember(request.resource.data.couple)
+        && request.resource.data.keys().hasOnly(['couple'])
+        && handle.matches('^[a-z0-9][a-z0-9._]{2,19}$');
+      allow delete: if isMember(resource.data.couple);
+    }
+
+    // May I see what this couple posts? Theirs, or accepted follower.
+    function canSee(couple) {
+      return isMember(couple) || (
+        signedIn()
+        && exists(/databases/$(db)/documents/members/$(me()))
+        && exists(/databases/$(db)/documents/follows/$(membership() + '_' + couple))
+        && get(/databases/$(db)/documents/follows/$(membership() + '_' + couple)).data.ok == true
+      );
+    }
+
+    match /profiles/{couple} {
+      allow get: if signedIn();
+      allow list: if signedIn() && resource.data.open == true && request.query.limit <= 30;
+      allow create, update: if isMember(couple)
+        && request.resource.data.keys().hasOnly(['handle', 'name', 'bio', 'looks', 'since', 'open', 'at', 'lastPost'])
+        && get(/databases/$(db)/documents/handles/$(request.resource.data.handle)).data.couple == couple
+        && text(request.resource.data.name, 60)
+        && text(request.resource.data.bio, 160)
+        && request.resource.data.open is bool;
+      allow delete: if isMember(couple);
+
+      match /posts/{post} {
+        allow read: if canSee(couple);
+        allow create: if isMember(couple)
+          && request.resource.data.keys().hasOnly(['by', 'who', 't', 'media', 'text', 'at', 'ms', 'cover'])
+          && request.resource.data.by == me()
+          && request.resource.data.t in ['photo', 'video']
+          && request.resource.data.media.size() >= 1 && request.resource.data.media.size() <= 6
+          && text(request.resource.data.text, 600)
+          && request.resource.data.at == request.time;
+        allow update: if isMember(couple)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text'])
+          && text(request.resource.data.text, 600);
+        allow delete: if isMember(couple);
+
+        match /loves/{uid} {
+          allow read: if canSee(couple);
+          allow create: if canSee(couple) && uid == me()
+            && request.resource.data.keys().hasOnly(['c', 'at']) && request.resource.data.c == membership();
+          allow delete: if signedIn() && (uid == me() || isMember(couple));
+        }
+        match /comments/{id} {
+          allow read: if canSee(couple);
+          allow create: if canSee(couple)
+            && request.resource.data.keys().hasOnly(['by', 'c', 'who', 'look', 'text', 'at'])
+            && request.resource.data.by == me() && request.resource.data.c == membership()
+            && text(request.resource.data.who, 40)
+            && text(request.resource.data.text, 300) && request.resource.data.text.size() > 0
+            && request.resource.data.at == request.time;
+          allow delete: if signedIn() && (resource.data.by == me() || isMember(couple));
+        }
+      }
+
+      match /media/{id} {
+        allow get: if canSee(couple);
+        allow list, delete: if isMember(couple);
+        allow create: if isMember(couple) && piece();
+      }
+
+      // Little notes about what happened. Written by the couple who did it.
+      match /activity/{id} {
+        allow read, delete: if isMember(couple);
+        allow create: if signedIn()
+          && request.resource.data.keys().hasOnly(['k', 'from', 'by', 'who', 'looks', 'post', 'text', 'at'])
+          && request.resource.data.by == me() && request.resource.data.from == membership()
+          && request.resource.data.k in ['love', 'comment', 'follow', 'ask', 'accept']
+          && text(request.resource.data.who, 60)
+          && request.resource.data.at == request.time
+          && !exists(/databases/$(db)/documents/profiles/$(couple)/blocked/$(request.resource.data.from));
+      }
+
+      match /blocked/{other} {
+        allow read, write: if isMember(couple);
+      }
+    }
+
+    match /follows/{id} {
+      allow read: if signedIn() && (membership() == resource.data.from || membership() == resource.data.to);
+      allow create: if isMember(request.resource.data.from)
+        && request.resource.data.keys().hasOnly(['from', 'to', 'ok', 'at'])
+        && request.resource.data.from != request.resource.data.to
+        && id == request.resource.data.from + '_' + request.resource.data.to
+        // Open couples can be followed right away. Everyone else is asked first.
+        && request.resource.data.ok == get(/databases/$(db)/documents/profiles/$(request.resource.data.to)).data.open
+        && !exists(/databases/$(db)/documents/profiles/$(request.resource.data.to)/blocked/$(request.resource.data.from));
+      allow update: if isMember(resource.data.to)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ok']) && request.resource.data.ok == true;
+      allow delete: if signedIn() && (membership() == resource.data.from || membership() == resource.data.to);
+    }
+
+    // Reports go in and are only read by whoever runs the app, in the console.
+    match /reports/{id} {
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['by', 'couple', 'post', 'comment', 'why', 'at'])
+        && request.resource.data.by == me() && text(request.resource.data.why, 300)
+        && request.resource.data.at == request.time;
+    }
+  }
+}
