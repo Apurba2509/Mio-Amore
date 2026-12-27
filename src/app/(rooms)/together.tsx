@@ -1,7 +1,7 @@
 /** Things for two: games, the jar, the wishes, and everything you have told each other so far. */
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useMemo } from 'react';
+import { memo, useMemo } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -9,6 +9,7 @@ import { GAMES, gameOf, type GameId } from '@/content/games';
 import { QUESTIONS } from '@/content/questions';
 import { useList, useSession, useThem } from '@/data';
 import { openAnswer } from '@/features/home/sheets';
+import { Room } from '@/features/Room';
 import { Cover } from '@/features/together/Covers';
 import { Jar } from '@/features/together/Jar';
 import { Wishes } from '@/features/together/Wishes';
@@ -25,7 +26,7 @@ import { UnderClock } from '@/paper/UnderClock';
 
 const TONES: Record<GameId | 'touch', CardName> = { gelato: 'butter', word: 'marina', quilt: 'sage', four: 'marina', draw: 'butter', pairs: 'blush', know: 'sage', touch: 'blush' };
 
-export default function Together() {
+const Together = memo(function Together() {
   const t = usePaper();
   const inset = useSafeAreaInsets();
   const { uid = '' } = useSession();
@@ -128,6 +129,9 @@ export default function Together() {
       <UnderClock />
     </View>
   );
+});
+export default function Page() {
+  return <Room><Together /></Room>;
 }
 
 const s = StyleSheet.create({

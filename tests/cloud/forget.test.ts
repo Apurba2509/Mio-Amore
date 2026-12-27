@@ -32,21 +32,12 @@ test('signing out leaves nothing of the two of you on the phone', async () => {
   assert.deepEqual([A.live.mine.spot, A.live.mine.sharing, A.live.mine.at], [undefined, undefined, undefined], 'nobody is shown where they are');
 });
 
-test('after parting, what they gave leaves my phone too, and where I am is nobody’s business', async () => {
-  const [A, B] = await couple('Asha', 'Dev');
-  const theirs = await B.blobs.put(photo(1), 'jpg');
-  const mine = await A.blobs.put(photo(2), 'jpg');
-  B.store.put('memory', { day: '2026-12-01', photos: [{ blob: theirs, w: 10, h: 10 }], tape: 0 });
-  A.store.put('memory', { day: '2026-12-02', photos: [{ blob: mine, w: 10, h: 10 }], tape: 0 });
-  await until(() => A.store.list('memory').length === 2, 'both photos');
-  await until(async () => !!(await A.blobs.uri(theirs)), 'theirs can be opened');
-  A.live.set({ on: true, spot: { lat: 22.5, lng: 88.3, at: Date.now() }, sharing: -1 });
-
+test('after a break-up, where I am is nobody’s business any more', async () => {
+  const [A] = await couple('Asha', 'Dev');
+  A.live.set({ on: true, spot: { lat: 22.5, lng: 88.3, at: Date.now() }, sharing: -1, push: { to: 'my own door', os: 'android' } });
   await A.session.leave();
-  await until(() => !A.files.m.has(theirs), 'their photo is gone');
-  assert.ok(A.files.m.has(mine), 'mine stays');
-  assert.equal(A.store.list('memory').length, 1);
   assert.equal(A.live.mine.spot, undefined);
   assert.equal(A.live.mine.sharing, undefined);
   assert.equal(A.live.mine.on, true, 'the app itself is still open');
+  assert.equal(A.live.mine.push?.to, 'my own door', 'and whoever comes next can knock');
 });

@@ -17,6 +17,7 @@ import { questionFor } from '@/content/questions';
 import { blobs, gifts, kv, live, outbox, piazza, session, store, themNow } from '@/data';
 import type { Activity } from '@/data/piazza';
 import { prefs } from '@/data/prefs';
+import { saidAt } from '@/data/receipts';
 import type { AnyDoc } from '@/data/types';
 import { aheadNow, remindersNow } from '@/features/ahead';
 import { dayOf } from '@/lib/dates';
@@ -50,7 +51,7 @@ async function tell() {
   const q = questionFor(dayOf(now), couple.id);
   await ring(cardsFor(docs, {
     me: uid, name: them.name, prefs: prefs.get(), hour: new Date(now).getHours() + new Date(now).getMinutes() / 60, now,
-    unread: store.list('msg').filter((m) => m.by === them.uid && m.at > upTo).slice(-12),
+    unread: store.list('msg').filter((m) => m.by === them.uid && saidAt(m) > upTo).slice(-12),
     touches: store.list('touch').filter((t) => t.by === them.uid && t.at > since).map((t) => t.d.k),
     question: { id: q.id, done: !!store.get(`answer:${q.id}:${uid}`) },
     game: (id) => {
@@ -91,6 +92,15 @@ const pause = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 /** Nothing here may keep the phone awake for long. */
 const within = (ms: number, p: Promise<unknown>) => Promise.race([p.catch(() => {}), pause(ms)]);
 
+/** Everything I have written for the two of us lies on the server. */
+async function allSent() {
+  for (let i = 0; i < 20; i++) {
+    if (!store.dirtyDocs((d) => !d.me).length) return true;
+    await pause(500);
+  }
+  return false;
+}
+
 export function wake(): Promise<void> {
   return (busy ??= (async () => {
     // An app that was only put aside has been standing still since then: Android stops its clocks.
@@ -111,6 +121,8 @@ export function wake(): Promise<void> {
       n = heard.length;
     }
     await tell();
+    // Their two ticks: this phone has it. That has to be away before it sleeps again.
+    await within(8000, allSent());
     await within(10_000, lookAtTheSquare());
     await within(60_000, Promise.all([blobs.push(), outbox.run()]));
     await setReminders(remindersNow(aheadNow()));
@@ -160,11 +172,5 @@ export async function openTheDoor() {
 
 store.onLocal(knocker({
   address: () => (session.state.couple && !session.state.demo && !live.online ? live.theirs?.push : undefined),
-  sent: async () => {
-    for (let i = 0; i < 20; i++) {
-      if (!store.dirtyDocs((d) => !d.me).length) return true;
-      await pause(500);
-    }
-    return false;
-  },
+  sent: allSent,
 }));

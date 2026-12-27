@@ -123,6 +123,46 @@ test('store: everything is still there after closing the app', async () => {
   assert.equal(again.list('msg').length, 0, 'accounts never mix');
 });
 
+test('store: what is purged is gone for good, without a marker, also after closing the app', async () => {
+  const db = new MemoryDb();
+  const s = new Store(db);
+  await s.open('a', 'me');
+  const mine = s.put('msg', { t: 'text', text: 'ours' });
+  s.applyRemote([doc('t', 5, 'them'), doc('old', 4, 'them')]);
+  s.drop('old');
+  s.put('nick', { name: 'soup' }, { id: 'nick:me', me: true });
+  assert.ok(s.latest((d) => d.by === 'them') >= mine.up, 'a deleted page still says that somebody was here');
+  assert.deepEqual(s.purge((d) => !d.me).map((d) => d.id).sort(), [mine.id, 'old', 't'].sort());
+  assert.equal(s.latest((d) => d.by === 'them'), 0);
+  assert.deepEqual(s.list('msg'), []);
+  assert.deepEqual(s.dirtyDocs(() => true).map((d) => d.k), ['nick'], 'and nothing of it is ever sent');
+  await s.settle();
+  assert.deepEqual((await db.load()).map((r) => r.id), ['nick:me']);
+  // Whoever writes under the same name again begins anew.
+  s.put('msg', { t: 'text', text: 'new' }, { id: 't' });
+  await s.settle();
+  assert.equal((await db.load()).length, 2);
+});
+
+test('store: says which messages still wait to be sent, and only when that changes', async () => {
+  const s = new Store(new MemoryDb());
+  await s.open('a', 'me');
+  const none = s.waiting('msg');
+  const [a, b] = [s.put('msg', { t: 'text', text: 'a' }), s.put('msg', { t: 'text', text: 'b' })];
+  assert.equal(none.size, 0);
+  const both = s.waiting('msg');
+  assert.deepEqual([...both], [a.id, b.id]);
+  const list = s.list('msg');
+  let told = 0;
+  s.subscribe('msg', () => told++);
+  s.put('mood', { m: 'cozy' });
+  assert.equal(s.waiting('msg'), both, 'a mood has nothing to do with it');
+  s.markClean(a.id, a.up);
+  assert.equal(told, 1);
+  assert.deepEqual([...s.waiting('msg')], [b.id]);
+  assert.equal(s.list('msg'), list, 'the messages themselves are the same as before');
+});
+
 test('store: lists keep their identity until something changes', async () => {
   const s = new Store(new MemoryDb());
   await s.open('a', 'me');

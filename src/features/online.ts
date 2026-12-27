@@ -8,8 +8,12 @@ import { AppState } from 'react-native';
 
 import { blobs, outbox, session } from '@/data';
 
-/** Android cuts connections of an app that nobody looks at. After this long we no longer trust ours. */
-const ASIDE = 30_000;
+/**
+ * Android puts an app to sleep about ten seconds after it was put aside, and cuts its connections
+ * without a word. After this long we no longer trust ours. Measured: with 30 seconds here, the first
+ * message after a look at another app took 14 seconds. A new connection takes less than one.
+ */
+const ASIDE = 8_000;
 
 export function stayInTouch() {
   let was: Network.NetworkState | undefined;

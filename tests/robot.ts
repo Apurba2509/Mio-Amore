@@ -15,6 +15,9 @@
  *   curl "localhost:8097/date?t=Gelato&in=3"
  *   curl "localhost:8097/join?c=ABCD2345"  enters your code instead
  *   curl "localhost:8097/seen"             what has arrived here
+ *   curl "localhost:8097/read"             looks at your messages: your ticks turn blue
+ *   curl "localhost:8097/off"              switches this phone off: one tick only. on switches it on again
+ *   curl "localhost:8097/leave"            breaks up with you
  *   curl "localhost:8097/walk?lat=43.77&lng=11.25"
  *   curl "localhost:8097/face?f=me.jpg"    a photo of themselves; without f the otter again
  *   curl "localhost:8097/hold"             reaches for your hand; hold?on=0 lets go
@@ -37,6 +40,7 @@ import { createServer } from 'node:http';
 
 import { questionFor } from '@/content/questions';
 import { Piazza } from '@/data/piazza';
+import { newestOf } from '@/data/receipts';
 import type { Doc, TouchKind } from '@/data/types';
 import { knocker } from '@/features/out/push';
 import * as write from '@/games/moves';
@@ -174,6 +178,10 @@ async function main() {
   if (!before) p.store.put('person', { name, look: { coat: 'honey', wear: 'bow', dye: 'cherry' }, birthday: '2004-02-06' }, { id: `person:${p.session.state.uid}` });
   p.store.onRemote((docs) => docs.forEach((d) => console.log('came:', d.k, JSON.stringify(d.d).slice(0, 160))));
   p.session.onPaired(() => console.log('we are a couple'));
+  const read = () => {
+    const upTo = newestOf(p.store.list('msg'), p.session.state.couple?.them);
+    return p.store.put('seen', { upTo, got: upTo }, { id: `seen:${p.session.state.uid}` }).d;
+  };
   // Answers by itself after ten seconds: time enough to close the app, and then to hear it ring.
   if (process.argv.includes('--answers')) {
     const words = ['i heard you', 'say that again, i was smiling', 'soup is on the stove', 'yes. obviously yes.', 'look out of the window, the moon', 'i am still here', 'tell me more', 'that made my evening'];
@@ -182,7 +190,7 @@ async function main() {
     p.store.onRemote((docs) => docs.forEach((d) => {
       if (d.by === p.session.state.uid || d.gone || said.has(d.id) || (d.k !== 'msg' && d.k !== 'touch') || Date.now() - d.at > 10 * 60_000) return;
       said.add(d.id);
-      if (d.k === 'msg') setTimeout(() => p.live.set({ typing: Date.now() }, true), 6500);
+      if (d.k === 'msg') setTimeout(() => (read(), p.live.set({ typing: Date.now() }, true)), 6500);
       setTimeout(() => (d.k === 'msg' ? p.store.put('msg', { t: 'text', text: words[nth++ % words.length] }) : p.store.put('touch', { k: (d.d as { k: TouchKind }).k, n: 1 })), 10_000);
     }));
   }
@@ -284,6 +292,10 @@ async function main() {
     erase: () => p.session.erase(p.password).then(() => 'gone'),
     // Is the other phone looking at the app, and may it be knocked on?
     door: () => ({ here: p.live.online, seen: p.live.theirs?.seen, door: p.live.theirs?.push ? `${p.live.theirs.push.os}, ${p.live.theirs.push.to.slice(0, 18)}…` : 'no address yet' }),
+    read,
+    off: () => (p.session['disconnect'](), 'off'),
+    on: () => (p.session['connect'](), 'on'),
+    leave: () => p.session.leave().then(() => p.session.state.code),
     seen: () => p.store.everything().filter((d) => d.by !== p.session.state.uid).map((d) => [d.k, d.d]),
     live: () => p.live.theirs,
   };

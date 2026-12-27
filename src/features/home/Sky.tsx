@@ -131,17 +131,17 @@ const s = StyleSheet.create({
 });
 export { glow as skyGlow };
 
-/** While the seat is empty there is nothing to count yet. Only somebody to look forward to. */
-export function Soon({ me, them, light }: { me: string; them: string; light: Light }) {
+/** While the seat is empty there is nothing to count, and no second name to write down. */
+export function Soon({ me, light }: { me: string; light: Light }) {
   const c = css(light.ink);
   const sh = glow(light);
   return (
     <View style={s.soon}>
       <Ink kind="big" color={c} center numberOfLines={1} adjustsFontSizeToFit style={sh}>
-        {me} & {them}
+        {me}
       </Ink>
       <Ink kind="h3" color={c} style={sh}>
-        any day now
+        and a free seat
       </Ink>
     </View>
   );

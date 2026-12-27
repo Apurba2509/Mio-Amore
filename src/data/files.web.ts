@@ -21,6 +21,7 @@ const TYPES: Record<string, string> = { jpg: 'image/jpeg', png: 'image/png', web
 
 export const files: Files = {
   has: async (id) => urls.has(id) || (await run('readonly', (s) => s.count(id))) > 0,
+  size: async (id) => (await run<Uint8Array | undefined>('readonly', (s) => s.get(id)))?.length ?? 0,
   write: async (id, b) => void (await run('readwrite', (s) => s.put(b, id))),
   read: (id) => run<Uint8Array>('readonly', (s) => s.get(id)),
   remove: async (id) => {

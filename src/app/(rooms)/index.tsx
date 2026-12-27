@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { Extrapolation, interpolate, useAnimatedReaction, useAnimatedScrollHandler, useAnimatedStyle, useDerivedValue, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -25,6 +25,7 @@ import { moodFace, openAnswer, openDate, openMood } from '@/features/home/sheets
 import { Apart, helloAt, skyGlow, Soon, Together } from '@/features/home/Sky';
 import { countMoments } from '@/features/moments';
 import { Opening } from '@/features/Opening';
+import { Room } from '@/features/Room';
 import { Pretend, Seat } from '@/features/start/Seat';
 import { feel, warmSounds } from '@/feel';
 import { clock12, dayOf, shortDate, weekday } from '@/lib/dates';
@@ -50,7 +51,7 @@ import { WATER_AT } from '@/scene/World';
 /** The opening plays once each time the app is started, not each time Home is shown. */
 let wasOpened = false;
 
-export default function Home() {
+const Home = memo(function Home() {
   // While building: /?h=18.5 shows the page at that hour.
   const { h, back } = useLocalSearchParams<{ h?: string; back?: string }>();
   useEffect(() => {
@@ -284,7 +285,7 @@ export default function Home() {
                 {me.face ? <Face who={me} size={43} round /> : face ? <Image source={{ uri: face }} style={s.me} /> : null}
               </Pressable>
             </View>
-            {them.here ? <Together since={since} light={light} go={begun || opened} room={waterY - width * 0.29 - inset.top - 60} /> : <Soon me={me.name} them={them.name} light={light} />}
+            {them.here ? <Together since={since} light={light} go={begun || opened} room={waterY - width * 0.29 - inset.top - 60} /> : <Soon me={me.name} light={light} />}
             {them.here && (km !== undefined || theirs?.spot) ? <Apart text={km !== undefined ? distanceText(km) : `${them.name} is on the map`} light={light} onPress={openMap} /> : null}
           </Animated.View>
         </Animated.View>
@@ -304,13 +305,16 @@ export default function Home() {
             <NextArrival moments={moments} level={level} />
           </View>
         </View>
-        <Endpaper width={width} below={DOCK_H + inset.bottom} seed={couple?.id ?? 'solo'} me={me} them={them} since={since} left={left} />
+        <Endpaper width={width} below={DOCK_H + inset.bottom} seed={couple?.id ?? uid ?? 'solo'} me={me} them={them} since={since} left={left} />
       </Animated.ScrollView>
       <UnderClock scroll={scroll} from={sceneH - inset.top - 24} />
       {opened ? null : <Opening width={width} height={height} to={sceneH + LIP} ready={painted} time={time} light={light} page={t} onOpen={onBegin} onDone={onOpened} />}
       <FlightLayer onLand={land} />
     </View>
   );
+});
+export default function Page() {
+  return <Room><Home /></Room>;
 }
 
 const addDate = () => openDate();

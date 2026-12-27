@@ -16,6 +16,7 @@ const file = (id: string) => new File(dir(), id.replace(/_(\w+)$/, '.$1'));
 
 export const files: Files = {
   has: async (id) => file(id).exists,
+  size: async (id) => file(id).size,
   write: async (id, bytes) => {
     const f = file(id);
     if (!f.exists) f.create();

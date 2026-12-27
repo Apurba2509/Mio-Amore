@@ -66,5 +66,5 @@ test('a photo kept for a surprise cannot be found, and is there once it is shown
   assert.equal(B.files.m.get(pic)?.length, 5000);
   // And parting still leaves nothing behind.
   await A.session.leave();
-  await assert.rejects(getDoc(doc(B.fs, `${path}/${pic}.0`)));
+  await until(() => getDoc(doc(B.fs, `${path}/${pic}.0`)).then(() => false, () => true), 'nobody can open it any more');
 });

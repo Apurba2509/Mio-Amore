@@ -9,7 +9,8 @@ import Animated, { FadeIn, FadeOut, useAnimatedStyle, useSharedValue, withDelay,
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
-import { store, useDoc, useList, useLive, useMe, useSession, useThem } from '@/data';
+import { store, useDoc, useList, useLiveIs, useMe, useSession, useThem, useUploading, useWaiting } from '@/data';
+import { newestOf } from '@/data/receipts';
 import type { Day } from '@/data/types';
 import { Composer } from '@/features/chat/Composer';
 import { papers } from '@/features/chat/look';
@@ -45,7 +46,7 @@ const DayMark = memo(function DayMark({ day }: { day: Day }) {
 });
 
 export default function Chat() {
-  const { status, uid = '' } = useSession();
+  const { demo, status, uid = '' } = useSession();
   const t = usePaper();
   const inset = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -55,16 +56,25 @@ export default function Chat() {
   const rolls = useRolls();
   const reacts = useList('react');
   const wrapped = useList('gift');
-  const theirSeen = useDoc('seen', them.uid && `seen:${them.uid}`)?.d.upTo ?? 0;
-  const live = useLive();
+  const theirSeen = useDoc('seen', them.uid && `seen:${them.uid}`)?.d;
+  const unsent = useWaiting('msg');
+  const uploading = useUploading();
+  const writing = useLiveIs((l) => whereabouts(them, l).writing);
   const awake = useAwake();
 
   /* --------------------------------------------------------------- the page */
   const [many, setMany] = useState(PAGE);
-  const rows = useMemo(
-    () => rowsOf([...all.slice(-many), ...rolls.filter((r) => r.by === uid && !store.get(r.id)).map(asMessage)], reacts, uid, theirSeen, (id) => store.get<'msg'>(id), (id) => wrapped.find((g) => g.d.of === id)?.d.opens),
-    [all, many, reacts, rolls, theirSeen, uid, wrapped],
-  );
+  const rows = useMemo(() => rowsOf({
+    msgs: [...all.slice(-many), ...rolls.filter((r) => r.by === uid && !store.get(r.id)).map(asMessage)], reacts, me: uid, theirs: theirSeen,
+    // A photo has not arrived with its words. It is on its way until all of it is up, or it could get
+    // lost with this phone. With the pretend couple nothing ever goes up.
+    waits: ({ id, d }) => {
+      const file = d.photo?.blob || d.voice?.blob;
+      return !them.here || unsent.has(id) || (!!d.photo && !file) || (!demo && !!file && uploading.has(file));
+    },
+    get: (id) => store.get<'msg'>(id),
+    opens: (id) => wrapped.find((g) => g.d.of === id)?.d.opens,
+  }), [all, demo, many, reacts, rolls, theirSeen, them.here, uid, unsent, uploading, wrapped]);
   const list = useRef<FlashListRef<Row>>(null);
   const paper = useMemo(() => papers(me.look.dye, them.look.dye), [me.look.dye, them.look.dye]);
 
@@ -96,10 +106,10 @@ export default function Chat() {
     }
   }, [awake, last, settle, uid]);
   // Reading is told once, and only while the page is really in front of me.
-  const newest = useMemo(() => all.findLast((m) => m.by !== uid)?.at ?? 0, [all, uid]);
+  const newest = useMemo(() => newestOf(all, them.uid), [all, them.uid]);
   useEffect(() => {
     if (!awake || !uid || newest <= (store.get<'seen'>(`seen:${uid}`)?.d.upTo ?? 0)) return;
-    const f = setTimeout(() => store.put('seen', { upTo: newest }, { id: `seen:${uid}` }), 350);
+    const f = setTimeout(() => store.put('seen', { upTo: newest, got: newest }, { id: `seen:${uid}` }), 350);
     return () => clearTimeout(f);
   }, [awake, newest, uid]);
   useEffect(() => {
@@ -124,22 +134,35 @@ export default function Chat() {
     } else feel.tick();
   }, []);
   const answer = useCallback((row: SlipProps['row']) => !row.m.me && setRe(row.m), []);
-  const onQuote = useCallback((id: string) => {
-    const i = rows.findIndex((r) => r.id === id);
-    if (i >= 0) void list.current?.scrollToIndex({ index: i, animated: true, viewPosition: 0.35 });
+  // Asked of the list as it is by then. If this function changed with every message, so would every slip on the page.
+  const lying = useRef(rows);
+  useEffect(() => {
+    lying.current = rows;
   }, [rows]);
+  const onQuote = useCallback((id: string) => {
+    const i = lying.current.findIndex((r) => r.id === id);
+    if (i >= 0) void list.current?.scrollToIndex({ index: i, animated: true, viewPosition: 0.35 });
+  }, []);
   const render = useCallback(({ item }: { item: Row }) => (item.t === 'day' ? <DayMark day={item.day} /> : <Slip {...base} row={item} onHold={onHold} onLove={onLove} onAnswer={answer} onQuote={onQuote} />), [answer, base, onHold, onLove, onQuote]);
 
   /* ---------------------------------------------------------- how it moves */
   // As tall as the strip to write on is with one line in it.
   const [strip, setStrip] = useState(64 + Math.max(inset.bottom, 8));
+  // A second line, or an answer being written: the strip grows, and what was said last moves up with it.
+  useEffect(() => (atEnd.current ? settle() : undefined), [settle, strip]);
   // The list first draws with guessed heights and then moves everything into place. That is not for anybody to see.
   const placed = useSharedValue(0);
   const [low, setLow] = useState(true);
   const laid = useRef(false);
+  /** Until then the page is new, and may still find out that it is taller than it thought. */
+  const young = useRef(0);
+  const onGrown = useCallback(() => {
+    if (Date.now() < young.current && atEnd.current) void list.current?.scrollToEnd({ animated: false });
+  }, []);
   const onPlaced = useCallback(() => {
     if (laid.current) return;
     laid.current = true;
+    young.current = Date.now() + 1600;
     // For its first tenth of a second the list puts itself where it guessed the end to be. Then it
     // is our turn: only now is it known how tall the last ones are, photos above all.
     const down = () => {
@@ -156,13 +179,13 @@ export default function Chat() {
   }, [placed]);
   const listed = useAnimatedStyle(() => ({ opacity: placed.get() }));
   const arrived = useArrived();
-  const some = arrived && rows.length > 0;
+  const empty = !rows.length;
   useEffect(() => {
-    if (!some) return;
-    // Whatever happens, nobody waits longer than this for their words.
-    const f = setTimeout(onPlaced, 700);
+    if (!arrived) return;
+    // Whatever happens, nobody waits longer than this for their words. An empty page has nothing to put in place.
+    const f = setTimeout(onPlaced, empty ? 0 : 700);
     return () => clearTimeout(f);
-  }, [onPlaced, some]);
+  }, [arrived, empty, onPlaced]);
   const under = useRef(inset.bottom);
   under.current = Math.max(inset.bottom, 8);
   const Scroll = useMemo(() => function ChatScroll({ ref, ...p }: ScrollViewProps & { ref?: React.Ref<KeyboardChatScrollViewRef> }) {
@@ -181,7 +204,6 @@ export default function Chat() {
     return () => clearTimeout(f);
   }, [arrived, awake, write]);
 
-  const { writing } = whereabouts(them, live);
   // The scrap with their pencil appears under the last message: make room for it.
   useEffect(() => (writing && atEnd.current ? settle() : undefined), [settle, writing]);
 
@@ -193,10 +215,12 @@ export default function Chat() {
       <Fibre />
       <Strung them={them} sent={sent} came={came} />
       <View style={s.fill}>
-        {rows.length ? (
-          <Animated.View style={[s.fill, listed]}>
+        {/* The list is there from the beginning, also while it is empty. It has to hear the keyboard
+            come up, or the very first words of two people would lie behind it. */}
+        <Animated.View style={[s.fill, listed]}>
           {arrived ? <FlashList
             onLoad={onPlaced}
+            onContentSizeChange={onGrown}
             ref={list}
             data={rows}
             renderItem={render}
@@ -221,12 +245,12 @@ export default function Chat() {
             contentContainerStyle={{ paddingTop: 34, paddingBottom: strip + 14 }}
             ListFooterComponent={<Writing on={writing} tone={paper.theirs} />}
           /> : null}
-          </Animated.View>
-        ) : (
+        </Animated.View>
+        {empty ? (
           <View style={[s.empty, { paddingBottom: strip }]}>
             <Keep name="tins" size={210} />
             <Ink kind="h2" center>
-              {them.here ? 'The string is tight. Say something.' : `${them.name} is not holding the other tin yet`}
+              {them.here ? 'The string is tight. Say something.' : 'Nobody holds the other tin yet'}
             </Ink>
             {them.here ? (
               <View style={s.firsts}>
@@ -242,8 +266,8 @@ export default function Chat() {
               </Ink>
             )}
           </View>
-        )}
-        {low || !rows.length ? null : (
+        ) : null}
+        {low || empty ? null : (
           <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(120)} style={[s.down, { bottom: strip + 14 }]}>
             <Pressable accessibilityRole="button" accessibilityLabel="To the newest" onPress={() => { feel.tick(); void list.current?.scrollToEnd({ animated: true }); }} style={[s.downIn, { backgroundColor: t.cream.bg }, rest(t, 2)]}>
               <Svg width={22} height={22}>
@@ -266,7 +290,7 @@ const s = StyleSheet.create({
   stick: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   day: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, paddingTop: 24, paddingBottom: 6 },
   dash: { width: 26, height: 1.4 },
-  empty: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 36, gap: 10 },
+  empty: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 36, gap: 10, pointerEvents: 'box-none' },
   firsts: { alignItems: 'center', gap: 12, marginTop: 12 },
   first: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 3 },
   down: { position: 'absolute', right: 16 },

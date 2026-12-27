@@ -30,6 +30,11 @@ export class PhoneDb implements Db {
     await Promise.all(rows.map((r) => done(os.put(r))));
   }
 
+  async remove(ids: string[]) {
+    const os = this.os('readwrite');
+    await Promise.all(ids.map((id) => done(os.delete(id))));
+  }
+
   async wipe() {
     await done(this.os('readwrite').clear());
   }

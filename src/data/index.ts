@@ -1,5 +1,5 @@
 /** The app's one set of data objects, and the hooks screens use to read them. */
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 
 import { AMORE } from '@/config/brand';
 import { dayOf } from '@/lib/dates';
@@ -33,17 +33,65 @@ export { AMORE };
 
 export const useSession = () => useSyncExternalStore(session.subscribe, () => session.state, () => session.state);
 
+/**
+ * Whether anybody can see a page. The rooms stay where they are when the chat opens over them, or
+ * when you go next door. Without this, every message and every sign of life would redraw them back
+ * there, just when the phone is busy with what you are writing.
+ */
+export class Sight {
+  seen = true;
+  private subs = new Set<() => void>();
+  subscribe = (f: () => void) => {
+    this.subs.add(f);
+    return () => {
+      this.subs.delete(f);
+    };
+  };
+  set(seen: boolean) {
+    if (seen === this.seen) return;
+    this.seen = seen;
+    if (seen) this.subs.forEach((f) => f());
+  }
+}
+/** Given by `features/Room.tsx`. Everywhere else things are always up to date. */
+export const InSight = createContext<Sight | undefined>(undefined);
+
+/** Reads something that changes. Out of sight it stays as it was, and is read afresh in the moment the page is in front again. */
+function useKnown<T>(sub: (f: () => void) => () => void, get: () => T): T {
+  const sight = useContext(InSight);
+  const last = useRef<{ get: () => T; v: T }>(undefined);
+  const hear = useCallback((f: () => void) => {
+    const stops = [sub(f), sight?.subscribe(f)];
+    return () => stops.forEach((stop) => stop?.());
+  }, [sight, sub]);
+  const read = useCallback(() => {
+    // Whoever asks for something new gets an answer, seen or not.
+    if (sight?.seen !== false || last.current?.get !== get) last.current = { get, v: get() };
+    return last.current.v;
+  }, [get, sight]);
+  return useSyncExternalStore(hear, read, read);
+}
+
 export function useList<K extends Kind>(kind: K): Doc<K>[] {
   const sub = useCallback((f: () => void) => store.subscribe(kind, f), [kind]);
   const get = useCallback(() => store.list(kind), [kind]);
-  return useSyncExternalStore(sub, get, get);
+  return useKnown(sub, get);
 }
 
 export function useDoc<K extends Kind>(kind: K, id: string | undefined): Doc<K> | undefined {
   const sub = useCallback((f: () => void) => store.subscribe(kind, f), [kind]);
   const get = useCallback(() => (id ? store.get<K>(id) : undefined), [id]);
+  return useKnown(sub, get);
+}
+
+/** Which of a kind have not reached the server yet. */
+export function useWaiting(kind: Kind): ReadonlySet<string> {
+  const sub = useCallback((f: () => void) => store.subscribe(kind, f), [kind]);
+  const get = useCallback(() => store.waiting(kind), [kind]);
   return useSyncExternalStore(sub, get, get);
 }
+/** Which photos and voices are still on their way up. */
+export const useUploading = () => useSyncExternalStore(blobs.onUnsent, blobs.unsent, blobs.unsent);
 
 export interface Someone {
   uid: Uid | undefined;
@@ -100,10 +148,13 @@ export const setHome = (patch: Partial<Doc<'home'>['d']>) =>
 
 let liveVersion = 0;
 live.subscribe(() => liveVersion++);
+const version = () => liveVersion;
 export function useLive() {
-  useSyncExternalStore(live.subscribe, () => liveVersion, () => liveVersion);
+  useKnown(live.subscribe, version);
   return { mine: live.mine, theirs: live.theirs, online: live.online };
 }
+/** One answer out of all that. Whoever only wants to know this is not bothered by the rest, and something of the rest changes with every letter. */
+export const useLiveIs = <T extends string | number | boolean | undefined>(what: (l: Pick<Live, 'mine' | 'theirs' | 'online'>) => T): T => useSyncExternalStore(live.subscribe, () => what(live), () => what(live));
 
 /** Local path for a photo, voice note or drawing. Downloads it if needed. */
 export function useBlob(id: string | undefined): string | undefined {

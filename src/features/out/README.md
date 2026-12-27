@@ -18,7 +18,7 @@ Widgets, notifications, and what the app does while it is closed.
 | `wake.ts` | Runs when the phone wakes the closed app, or when the other phone knocks |
 | `push.ts` | The knock: "something came", never what. Does nothing until there is an Expo project |
 
-Signing out has to undo all of this: `../forget.ts` stops sharing the place, cancels the
+Signing out and breaking up have to undo all of this: `../forget.ts` stops sharing the place, cancels the
 reminders, clears the lock screen, takes the widgets down and empties the caches. Whatever
 you add out here that knows something about the two of them, add it there too.
 
@@ -53,7 +53,7 @@ Rules:
 
 - Nothing private ever goes into a push. The phone writes its own notifications.
 - One card for each sort of thing, replaced instead of stacked.
-- Everything respects the switches in "What may ring", quiet hours and "Say who
+- Everything respects the switches in "Notifications", quiet hours and "Say who
   and what".
 - A message comes with their photo if they chose one. A kiss or a mood always comes with
   their otter, because the otter can make the face for it.

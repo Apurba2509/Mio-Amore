@@ -12,7 +12,7 @@ import {
   type Auth, createUserWithEmailAndPassword, deleteUser, onAuthStateChanged, sendPasswordResetEmail, signInWithEmailAndPassword, signOut as authSignOut, updatePassword, type User,
 } from 'firebase/auth';
 import {
-  Bytes, collection, deleteDoc, disableNetwork, doc, type DocumentData, type DocumentReference, enableNetwork, type Firestore, getDoc, getDocs, limit, onSnapshot, query, runTransaction, serverTimestamp, setDoc, updateDoc, writeBatch,
+  Bytes, collection, deleteDoc, disableNetwork, doc, type DocumentData, type DocumentReference, enableNetwork, type Firestore, getDoc, getDocsFromServer, limit, onSnapshot, query, runTransaction, serverTimestamp, setDoc, updateDoc, writeBatch,
 } from 'firebase/firestore';
 
 
@@ -24,6 +24,7 @@ import {
 import type { Gifts } from './gifts';
 import type { Live } from './live';
 import type { Look, Pic } from './look';
+import { newestOf } from './receipts';
 import type { Store } from './store';
 import type { AnyDoc, Day, Uid } from './types';
 
@@ -69,6 +70,8 @@ export interface SessionState {
   handoffLater?: boolean;
   /** I have a new key and am waiting for theirs. */
   handoffWaiting?: boolean;
+  /** The name of whoever has just ended it, until I have been told. */
+  leftBy?: string;
   sync?: ChannelState;
 }
 
@@ -134,8 +137,15 @@ const straight = (fs: Firestore, ref: DocumentReference) => runTransaction(fs, (
 const ACCOUNT = 'account';
 /** What belongs to the phone and not to the person. Everything else is forgotten when they go. The widgets are taken down by features/forget.ts, which has to know what hangs. */
 const OF_THE_PHONE = /^(prefs$|wall:|widget:)/;
-/** What only makes sense with the two of you. After parting nobody keeps half a game. */
-const OURS = new Set<AnyDoc['k']>(['home', 'gift', 'game', 'move']);
+/**
+ * What belongs to one person and not to the two of them. When they part, the phone forgets all the rest.
+ * `firebase:` is the login itself (cloud.ts keeps it in the same place). `sharing-until` stays because it
+ * says for whom, and map/spots.ts still has to switch it off.
+ */
+const OF_THE_PERSON = /^(firebase:|code$|door$|counter$|knows|may-ring$|reminders-asked$|sharing-until$|blob-queue$|sent:|cursor:users\/|clear$|sweep$|left-by$)/;
+/** Only on my side, and still about the other one: what I call them, what was to reach them later, and that there is somebody. */
+const ABOUT_THEM = new Set<AnyDoc['k']>(['nick', 'msg', 'letter', 'pair']);
+const pause = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 const isWrong = (e: unknown) => trouble(e).what === 'wrong-login';
 
 export interface SessionDeps {
@@ -245,6 +255,7 @@ export class Session {
   private async enter() {
     const a = this.account!;
     await this.d.store.open(a.uid, a.uid);
+    this.heal();
     this.set({
       status: 'in',
       uid: a.uid,
@@ -257,6 +268,7 @@ export class Session {
       handoffAsked: this.d.kv.get('handoff') === 'asked',
       handoffLater: this.d.kv.get('handoff') === 'later',
       handoffWaiting: this.d.kv.get('handoff') === 'waiting',
+      leftBy: this.d.kv.get('left-by') ?? undefined,
     });
   }
 
@@ -421,14 +433,19 @@ export class Session {
     if (!cloud || !a || a.local) return;
     this.disconnect();
     const mine = selfKey(this.priv, a.uid);
+    const over = this.toClear()?.until ?? 0;
     this.meCh = new Channel({
       name: 'me', fs: cloud.fs, path: `users/${a.uid}/docs`, uid: a.uid, aes, store, kv,
       keys: () => [mine],
       owns: (d) => !!d.me || !this.account?.couple,
+      // It is over, and the server still has to forget it (clearCorner). Until then it must not come back from there.
+      skip: (d) => this.shared(d) && d.up <= over,
     });
     this.meCh.start();
     blobs.connect(cloud.fs, a.uid, this.routes(mine));
     if (a.couple) this.openCouple();
+    const mineOnly = this.meCh;
+    void mineOnly.whenReady().then(() => (this.meCh === mineOnly ? this.tidy() : undefined)).catch(() => {});
 
     this.watchMe();
   }
@@ -453,6 +470,11 @@ export class Session {
           // acting on those would ask for a couple that is not saved yet.
           if (snap.metadata.hasPendingWrites || snap.metadata.fromCache) return;
           const id = snap.exists() ? (snap.data().couple as string) : undefined;
+          // Nothing of an old couple is left on the server, so there is nothing left to finish.
+          if (!id && !this.sweeping && !this.account?.couple) {
+            this.endedAt = 0;
+            this.d.kv.remove('sweep');
+          }
           if (id && id !== this.account?.couple?.id) void this.becomeCouple(id).catch(() => {});
           // Parting throws a lot away, so one voice saying it is not enough.
           else if (!id && this.account?.couple && !this.ending) {
@@ -525,8 +547,14 @@ export class Session {
       name: 'us', fs: cloud.fs, path: `couples/${c.id}/docs`, uid: a.uid, aes, store, kv,
       keys: () => this.keys,
       owns: (d) => !d.me && !!this.account?.couple,
-      onState: (sync) => this.set({ sync }),
+      onState: (sync) => {
+        const { sync: old } = this.state;
+        // Not for every little thing that is sent: the whole app hears it, and has nothing to do.
+        if (sync.caughtUp !== old?.caughtUp || sync.error !== old.error || sync.locked !== old.locked) this.set({ sync });
+        this.tellArrived();
+      },
     });
+    this.coupleStops.push(store.onRemote((docs) => docs.some((d) => d.k === 'msg') && this.tellArrived()));
     this.usCh.start();
     blobs.connect(cloud.fs, a.uid, this.routes(selfKey(this.priv, a.uid)));
 
@@ -547,6 +575,23 @@ export class Session {
         if (snap.exists()) void this.receiveKeys(snap.data());
       }, () => {}),
     );
+  }
+
+  /**
+   * What they wrote lies on this phone now: two ticks on theirs. Whether it has been read is told by
+   * the chat. Not before everything has come in, or a new phone would write over what it read long ago.
+   */
+  private tellArrived() {
+    const c = this.account?.couple;
+    if (!c || !this.usCh?.state.caughtUp) return;
+    const { store } = this.d;
+    const id = `seen:${this.account!.uid}`;
+    const mine = store.get<'seen'>(id)?.d;
+    const newest = newestOf(store.list('msg'), c.them);
+    if (newest <= Math.max(mine?.got ?? 0, mine?.upTo ?? 0)) return;
+    store.put('seen', { upTo: mine?.upTo ?? 0, got: newest }, { id });
+    // Not in a moment, but now: Android stops all clocks of an app that has been put aside, and that is just when it matters.
+    void this.usCh.flush();
   }
 
   /* ------------------------------------------------------ pairing code */
@@ -598,6 +643,7 @@ export class Session {
     const a = this.account;
     if (!cloud || !a) throw new Trouble('no-cloud');
     if (a.couple) throw new Trouble('already-paired');
+    await this.sweeping?.catch(() => {}); // one at a time: the old one has to be gone from the server first
     try {
       const ref = doc(cloud.fs, 'codes', preview.code);
       const snap = await steady(() => getDoc(ref));
@@ -635,7 +681,12 @@ export class Session {
       const snap = heard.exists() ? heard : await steady(() => straight(cloud.fs, page));
       if (!snap.exists()) return;
       const data = snap.data();
-      if (data.ended) return void this.sweep(id, data.members as Uid[]).catch(() => {});
+      if (data.ended) return this.finish(id, data.members as Uid[]);
+      // This phone has slept through the end of one story and the beginning of the next.
+      if (this.account.couple) {
+        await this.letGo();
+        this.partedSubs.forEach((f) => f());
+      }
       const them = (data.members as Uid[]).find((m) => m !== this.account!.uid)!;
       const pub = (data.pubs[them] as Bytes).toUint8Array();
       const key = toHex(coupleKey(this.priv, pub, id));
@@ -647,7 +698,10 @@ export class Session {
       // Everything I made while waiting is now ours. But a new phone of somebody who was paired
       // long ago has not waited: what it knows is from before, and our space has newer pages.
       const fresh = joined || waiting;
-      if (fresh) store.markDirty((d) => !d.me);
+      if (fresh) {
+        store.markDirty((d) => !d.me && !d.gone);
+        this.notePair(id);
+      }
       this.openCouple();
       if (fresh) blobs.resend(photosIn(store.everything()));
       // Also when it happened while this phone was switched off and waiting. But on
@@ -721,40 +775,75 @@ export class Session {
 
   /* ------------------------------------------------------------- parting */
 
-  /** End the couple for both. The shared space is emptied. */
+  /**
+   * End it, for both. It is over on this phone in the same moment, and the server is emptied behind
+   * that. `erased`: my account goes next, so this waits until the server is empty.
+   */
   async leave(how: 'left' | 'erased' = 'left') {
     const { cloud } = this.d;
-    const c = this.account?.couple;
+    const a = this.account;
+    const c = a?.couple;
     if (!cloud || !c) return;
     this.ending = true;
     try {
-      await updateDoc(doc(cloud.fs, 'couples', c.id), { ended: true });
-      this.closeCouple();
-      await this.sweep(c.id, [c.them, this.account!.uid]);
+      // Said to the server itself. Without a signal that fails at once, and nothing has happened. An
+      // ordinary write would wait for a signal, and could end it tomorrow, when nobody wants that any more.
+      const page = doc(cloud.fs, 'couples', c.id);
+      await runTransaction(cloud.fs, async (tx) => {
+        if ((await tx.get(page)).exists()) tx.update(page, { ended: true });
+      }, { maxAttempts: 2 });
       await this.part(how);
+      if (how === 'erased') await this.sweep(c.id, [c.them, a.uid]);
     } catch (e) {
-      // If it had begun already, this phone hears so now, and finishes it by itself.
-      if (this.account?.couple) this.openCouple();
       throw trouble(e);
     } finally {
       this.ending = false;
     }
   }
-  /** I am clearing up. My own listeners must not begin to do the same. */
+  /** I am ending it. My own listeners must not begin to do the same. */
   private ending = false;
 
+  /** Whoever ends it also empties the server. Only if that has stopped half way does the other phone do it, after waiting this long. */
+  patience = 12_000;
+  private endedAt = 0;
+  private finish(id: string, members: Uid[]) {
+    this.endedAt ||= Date.now();
+    if (this.toSweep(id)?.mine || Date.now() - this.endedAt >= this.patience) void this.sweep(id, members).catch(() => {});
+  }
+
+  private toSweep(id: string): { id: string; names: string[]; mine?: boolean } | undefined {
+    const left = JSON.parse(this.d.kv.get('sweep') ?? 'null');
+    return left?.id === id ? left : undefined;
+  }
+  /**
+   * What has to be deleted by its name. Surprises cannot be listed, not even by us, but we know what
+   * we were waiting for. Photos could be listed, but that means downloading every one of them first.
+   */
+  private async noteNames(id: string, mine: boolean) {
+    const { blobs, kv, store } = this.d;
+    const names = new Set(this.toSweep(id)?.names);
+    store.list('gift').forEach((g) => names.add(`surprises/${g.d.of}`));
+    (await blobs.pieces(photosIn(store.everything(), true))).forEach((p) => names.add(`blobs/${p}`));
+    kv.set('sweep', JSON.stringify({ id, names: [...names], mine }));
+  }
+
+  private sweeping?: Promise<void>;
   /**
    * Empty a couple that has ended. Safe to run twice, and from either phone, so
    * an ending that was interrupted is finished the next time one of them opens
    * the app.
    */
-  private async sweep(id: string, members: Uid[]) {
+  private sweep(id: string, members: Uid[]) {
+    return (this.sweeping ??= this.sweepNow(id, members).finally(() => {
+      this.sweeping = undefined;
+    }));
+  }
+  private async sweepNow(id: string, members: Uid[]) {
     const { fs } = this.d.cloud!;
     try {
       // Nobody else may take down a window whose couple is gone. So this comes first, and it has to work.
       await this.takeDown?.(id);
-      // Surprises cannot be listed, not even by us, but we know what we were waiting for.
-      for (const g of this.d.store.list('gift')) await deleteDoc(doc(fs, `couples/${id}/surprises/${g.d.of}`)).catch(() => {});
+      await this.erasePages((this.toSweep(id)?.names ?? []).map((n) => `couples/${id}/${n}`));
       for (const sub of ['docs', 'blobs', 'live', 'handoff']) await this.empty(`couples/${id}/${sub}`);
       const batch = writeBatch(fs);
       members.forEach((m) => batch.delete(doc(fs, 'members', m)));
@@ -762,55 +851,158 @@ export class Session {
       await deleteDoc(doc(fs, 'couples', id)).catch(() => {});
     } catch (e) {
       // The other phone may have finished first, which closes the door on us.
-      const mine = await steady(() => getDoc(doc(fs, 'members', this.account!.uid)));
-      if (mine.exists() && mine.data().couple === id) throw e;
+      const mine = await steady(() => straight(fs, doc(fs, 'members', this.account!.uid)));
+      if (mine.data()?.couple === id) throw e;
     }
+    this.endedAt = 0;
+    if (this.toSweep(id)) this.d.kv.remove('sweep');
   }
 
   /** Takes down what is public: what I have said in other people's windows, and the window of this couple. */
   takeDown?: (couple?: string) => Promise<void>;
 
+  /** Asked of the server each time. What this phone remembers would say "empty" when there is only no signal. */
   private async empty(path: string) {
-    const { fs } = this.d.cloud!;
     for (;;) {
-      const snap = await getDocs(query(collection(fs, path), limit(200)));
+      const snap = await getDocsFromServer(query(collection(this.d.cloud!.fs, path), limit(200)));
       if (snap.empty) return;
+      await this.erasePages(snap.docs.map((d) => d.ref.path));
+    }
+  }
+  private async erasePages(paths: string[]) {
+    const { fs } = this.d.cloud!;
+    for (let i = 0; i < paths.length; i += 200) {
       const batch = writeBatch(fs);
-      snap.docs.forEach((d) => batch.delete(d.ref));
+      paths.slice(i, i + 200).forEach((p) => batch.delete(doc(fs, p)));
       await batch.commit();
     }
   }
 
+  private parting = false;
   /**
-   * Back to solo. I keep what I wrote; what they wrote leaves my phone. `left`: it was me who
-   * ended it. `erased`: I erase my account, so nothing begins anew.
+   * Back to solo. Everything the two of us shared leaves this phone, mine as well as theirs, and none
+   * of it is ever handed to somebody new. `left`: it was me who ended it. `erased`: I erase my
+   * account, so nothing begins anew.
+   *
+   * If the phone is switched off in the middle, the account still says that there are two of us. Then
+   * the next start hears of the end once more, and does all of this again.
    */
   private async part(how?: 'left' | 'erased') {
-    const { store, kv } = this.d;
+    const { blobs, kv, store } = this.d;
     const a = this.account;
-    if (!a?.couple) return;
-    const { id, them } = a.couple;
+    if (!a?.couple || this.parting) return;
+    this.parting = true;
+    try {
+      const { id, them } = a.couple;
+      const name = store.get<'nick'>(`nick:${a.uid}`)?.d.name || store.get<'person'>(`person:${them}`)?.d.name || '';
+      // The photos I kept to myself lie on the server with all the others. Before those go, they have to be here.
+      await Promise.race([Promise.all(photosIn(store.everything().filter((d) => d.me), true).map((x) => blobs.uri(x))), pause(8000)]);
+      await this.noteNames(id, how === 'left');
+      if (!how) kv.set('left-by', name);
+      this.set({ couple: undefined, sync: undefined, handoffAsked: false, handoffLater: false, handoffWaiting: false, leftBy: how ? undefined : name });
+      await this.letGo();
+      await this.save({ couple: undefined, keys: [] });
+      if (how === 'erased') return;
+      // What is left is only mine, so it goes back to being kept safe as mine.
+      store.markDirty((d) => !d.me);
+      this.connect();
+      blobs.resend(photosIn(store.everything(), true));
+      this.partedSubs.forEach((f) => f());
+      if (how) void this.sweep(id, [them, a.uid]).catch(() => {});
+      // They are emptying what we shared. What I said in other people's windows only I can take back.
+      else void this.takeDown?.().catch(() => {});
+      await this.freshCode().catch(() => {});
+    } finally {
+      this.parting = false;
+    }
+  }
+
+  /** This phone lets go of everything the two of us had, down to the smallest thing any part of the app remembers. */
+  private async letGo() {
+    const { kv, live, store } = this.d;
     this.closeCouple();
-    kv.remove('handoff');
-    kv.remove(`live:${id}`);
-    kv.remove(`cursor:couples/${id}/docs`);
-    await this.save({ couple: undefined, keys: [] });
-    this.set({ couple: undefined, sync: undefined, handoffAsked: false, handoffLater: false, handoffWaiting: false });
-    const theirs = store.everything().filter((d) => d.by === them || OURS.has(d.k));
-    theirs.forEach((d) => store.drop(d.id));
-    // Not only the words: their photos and their voice leave my phone as well.
-    const still = new Set(photosIn(store.everything()));
-    void this.d.blobs.forget(photosIn(theirs).filter((id) => !still.has(id)));
-    this.d.live.forget();
-    if (how === 'erased') return;
-    // They have emptied what we shared. What I said in other people's windows only I can take back.
-    if (!how) void this.takeDown?.().catch(() => {});
-    // What is left is only mine, so it goes back to being backed up as mine.
-    store.markDirty((d) => !d.me && d.by === a.uid);
-    this.connect();
-    this.d.blobs.resend(photosIn(store.everything()));
-    this.partedSubs.forEach((f) => f());
-    await this.freshCode().catch(() => {});
+    for (const k of kv.keys?.() ?? []) if (!OF_THE_PHONE.test(k) && !OF_THE_PERSON.test(k)) kv.remove(k);
+    this.forgetUs();
+    live.forget();
+    await store.settle();
+  }
+
+  /** Belongs to two people, and not only to me. Who I am stays with me, whoever I show it to. */
+  private shared = (d: AnyDoc) => !d.me && d.id !== `person:${this.account?.uid}`;
+
+  /** What we wrote, whoever wrote it. What stays is who I am, and what I kept only for myself. `until`: what is newer has nothing to do with us. */
+  private forgetUs(until = Infinity) {
+    const { blobs, kv, store } = this.d;
+    // Surprises that were still waiting, and what I called them.
+    const about = store.everything().filter((d) => d.me && d.up <= until && (ABOUT_THEM.has(d.k) || store.get(`gift:${d.id}`)));
+    // My own corner of the server has to forget it too, as soon as there is a signal.
+    const old = this.toClear();
+    kv.set('clear', JSON.stringify({ until: Math.max(old?.until ?? 0, Math.min(until, Date.now() - 1)), photos: [...new Set([...(old?.photos ?? []), ...photosIn(about, true)])] }));
+    // These are taken back the ordinary way, so my other phones hear of it.
+    about.forEach((d) => store.drop(d.id));
+    const gone = [...about, ...store.purge((d) => this.shared(d) && d.up <= until)];
+    // Not only the words: photos and voices as well.
+    const still = new Set(photosIn(store.everything(), true));
+    void blobs.forget(photosIn(gone, true).filter((id) => !still.has(id)));
+  }
+
+  /** Alone, and yet there are traces of somebody: the first version of the app left my half of everything lying around when two people parted. */
+  private heal() {
+    const a = this.account;
+    if (!a || a.couple) return;
+    const until = this.d.store.latest((d) => d.by !== a.uid);
+    if (until) this.forgetUs(until);
+  }
+
+  /** Whatever I have made alone until now belongs to the two of us from here on. */
+  private notePair(couple: string) {
+    const id = `pair:${this.account!.uid}`;
+    if (this.d.store.get<'pair'>(id)?.d.couple !== couple) this.d.store.put('pair', { couple }, { id, me: true });
+  }
+
+  /** Runs once everything of mine has come in. Puts away what belonged to somebody who is not here any more. */
+  private async tidy() {
+    const { cloud, store } = this.d;
+    const a = this.account;
+    if (!cloud || !a) return;
+    if (a.couple) this.notePair(a.couple.id);
+    // My own pages say that there were two of us, and the server says no: it ended while I was signed out.
+    const was = a.couple ? undefined : store.get<'pair'>(`pair:${a.uid}`);
+    if (was && (await straight(cloud.fs, doc(cloud.fs, 'members', a.uid))).data()?.couple !== was.d.couple && !this.account?.couple) this.forgetUs(was.up);
+    this.heal();
+    await this.clearCorner();
+  }
+
+  /**
+   * My own corner of the server still holds what I wrote before there were two of us, because a new
+   * phone would need it. When it is over that goes as well, or it would come back on the next phone.
+   */
+  private async clearCorner() {
+    const { aes, blobs, cloud, kv } = this.d;
+    const uid = this.account?.uid;
+    const now = kv.get('clear');
+    const { until = 0, photos = [] } = this.toClear() ?? {};
+    if (!cloud || !uid || !until) return;
+    const place = `users/${uid}`;
+    const mine = selfKey(this.priv, uid);
+    const old: AnyDoc[] = [];
+    for (const page of (await getDocsFromServer(collection(cloud.fs, `${place}/docs`))).docs) {
+      const d = await unsealJson<AnyDoc>(aes, [mine], (page.data().x as Bytes).toUint8Array(), page.id).catch(() => undefined);
+      if (d && this.shared(d) && d.up <= until) old.push(d);
+    }
+    // The photos first: only the words know which ones they are.
+    for (const id of new Set([...photos, ...photosIn(old)])) await blobs.shred(id, `${place}/blobs`);
+    await this.erasePages(old.map((d) => `${place}/docs/${d.id}`));
+    if (kv.get('clear') === now) kv.remove('clear');
+  }
+  private toClear(): { until: number; photos: string[] } | undefined {
+    return JSON.parse(this.d.kv.get('clear') ?? 'null') ?? undefined;
+  }
+
+  /** Told, and heard. */
+  heardOfIt() {
+    this.d.kv.remove('left-by');
+    this.set({ leftBy: undefined });
   }
 
   async changePassword(current: string, next: string) {
@@ -880,11 +1072,11 @@ export class Session {
   }
 }
 
-/** Every blob id mentioned anywhere, so photos follow their documents. */
-export function photosIn(docs: AnyDoc[]): string[] {
+/** Every blob id mentioned anywhere, so photos follow their documents. `secrets`: also what I keep to myself. */
+export function photosIn(docs: AnyDoc[], secrets = false): string[] {
   const ids = new Set<string>();
   for (const d of docs) {
-    if (d.me) continue;
+    if (d.me && !secrets) continue;
     for (const m of JSON.stringify(d.d).matchAll(/"blob":"([^"]+)"/g)) ids.add(m[1]);
   }
   return [...ids];

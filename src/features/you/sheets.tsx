@@ -175,10 +175,10 @@ function RingSheet() {
   }, []);
   return (
     <Roll>
-      <Ink kind="h1">What may ring</Ink>
+      <Ink kind="h1">Notifications</Ink>
       {!may && Platform.OS !== 'web' ? (
         <View style={s.note}>
-          <Ink soft>Your phone does not let us ring at all yet.</Ink>
+          <Ink soft>Your phone does not allow notifications from this app yet.</Ink>
           <Stitched
             title="Allow it"
             onPress={() => void askThePhone().then((ok) => (ok ? setMay(true) : Linking.openSettings()))}
@@ -385,13 +385,6 @@ function PlaceSheet() {
     await session.signOut();
     router.dismissTo('/');
   };
-  const part = async () => {
-    sheet.close();
-    if (!(await ask({ title: `Part from ${them.name}?`, body: 'The place you share is emptied, for both of you, and it cannot be brought back. Each of you keeps only what you wrote yourselves.', yes: 'We part ways', no: 'No, stay' }))) return;
-    // Asked twice, because it cannot be undone. Without drama, and without begging.
-    if (!(await ask({ title: 'Are you sure?', body: 'There is no way back from here. If today is just a hard day, it can also wait until tomorrow.', yes: 'I am sure', no: 'Not today' }))) return;
-    await session.leave().then(() => slip({ keep: 'letter', title: 'It is done', body: 'Take care of yourself.', ms: 6000 }), sayTrouble);
-  };
   const erase = async () => {
     sheet.close();
     if (!(await ask({ title: 'Erase everything?', body: `Your account and all that is in it${couple ? `, also what you share with ${them.name}` : ''}, on this phone and on the server. This cannot be undone.`, yes: 'Go on', no: 'Keep it' }))) return;
@@ -424,12 +417,20 @@ function PlaceSheet() {
         </>
       )}
       {line(local ? 'Leave and forget it all' : 'Go out on this phone', () => void signOut(), t.soft)}
-      {couple && !local ? line(`Part from ${them.name}`, () => void part(), t.soft) : null}
       {local ? null : line('Erase my account', () => void erase(), t.soft)}
     </Roll>
   );
 }
 export const openPlace = () => sheet.open(<PlaceSheet />);
+
+/** End it, for both. Asked twice, because it cannot be undone. Without drama, and without begging. */
+export async function breakUp(name: string, onGo: (on: boolean) => void) {
+  if (!(await ask({ title: `Break up with ${name}?`, body: 'Everything you two share here is deleted, on both phones: messages, photos, letters, dates and games. Only what you kept for yourself stays. It cannot be brought back.', yes: 'Break up', no: 'No, stay' }))) return;
+  if (!(await ask({ title: 'Are you sure?', body: 'If today is just a hard day, it can also wait until tomorrow.', yes: 'I am sure', no: 'Not today' }))) return;
+  onGo(true);
+  await session.leave().then(() => slip({ keep: 'letter', title: 'It is over', body: 'Everything you two shared here is deleted. Take care of yourself.', ms: 7000 }), sayTrouble);
+  onGo(false);
+}
 
 /* --------------------------------------------------------------- small print */
 

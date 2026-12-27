@@ -1,7 +1,7 @@
 /** The album: what you want to keep, taped down page after page, and the bundle of letters. */
 import { FlashList } from '@shopify/flash-list';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useMemo } from 'react';
+import { memo, useCallback, useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -10,6 +10,7 @@ import { Letters, WriteSheet } from '@/features/memories/Letters';
 import { type Leaf, leaves, type Memory, onThisDay, yearsAgo } from '@/features/memories/months';
 import { addMemory, openMemory } from '@/features/memories/sheets';
 import { Shot, Spread } from '@/features/memories/Spread';
+import { Room } from '@/features/Room';
 import { DOCK_H } from '@/paper/Dock';
 import { Fibre, Ink, Keep, Label, Stitched, usePaper } from '@/paper/kit';
 import { sheet } from '@/paper/Over';
@@ -36,7 +37,7 @@ function Then({ m, today }: { m: Memory; today: string }) {
   );
 }
 
-export default function Memories() {
+const Memories = memo(function Memories() {
   const t = usePaper();
   const inset = useSafeAreaInsets();
   const them = useThem();
@@ -96,6 +97,9 @@ export default function Memories() {
       <UnderClock />
     </View>
   );
+});
+export default function Page() {
+  return <Room><Memories /></Room>;
 }
 
 const s = StyleSheet.create({

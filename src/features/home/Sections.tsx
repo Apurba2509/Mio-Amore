@@ -166,6 +166,7 @@ export const ComingUp = memo(function ComingUp({ list, onOpen, onAdd }: { list: 
         <Ink kind="h2">Coming up</Ink>
         <Stitched title="Add a date" onPress={onAdd} />
       </View>
+      {list.length ? null : <Ink soft style={s.lead}>What are you looking forward to? Write it down, and the days are counted for you.</Ink>}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.tickets}>
         {list.map((c, i) => (c.parcel ? <Parcel key={c.id} from={c.parcel} big={c.big} unit={c.unit} onPress={() => onOpen(c.id)} /> : <Ticket key={c.id} big={c.big} unit={c.unit} title={c.title} sub={c.secret ? `only you know · ${c.sub}` : c.sub} tone={TONES[i % 4]} onPress={() => onOpen(c.id)} />))}
       </ScrollView>

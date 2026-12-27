@@ -79,6 +79,12 @@ is the switch. `Keep` is a felt keepsake. `Portrait` is an otter's face, and
   And a twin never imports from `./x`: on its phone that is the twin itself.
 - A room is only visible when it is declared with `<Tabs.Screen>` in
   `src/app/(rooms)/_layout.tsx`.
+- A room is wrapped in `<Room>` (`features/Room.tsx`). While something lies over it, `useList`,
+  `useDoc` and `useLive` keep quiet in there, and everything is read afresh when it is in front again.
+  So never let something that has to happen in any case depend on a room being up to date.
+- What a list draws gets the same objects and the same functions as long as nothing about them has
+  changed (`kept` in `chat/rows.ts`). One function that is new every time redraws every message.
+- Nothing is written to the disk letter by letter (`kv.set` waits for it). After a pause is enough.
 - What came with the app (`require('x.jpg')`) is a number on phones and an
   object in a browser. Test for a string, not for a number.
 - `npm install` runs `scripts/patch-skia.mjs`. It only changes something on the

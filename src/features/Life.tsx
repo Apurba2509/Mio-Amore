@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react';
 import { AppState, Linking } from 'react-native';
 import { KeyboardController } from 'react-native-keyboard-controller';
 
-import { kv, outbox, session, themNow, useSession } from '@/data';
+import { AMORE, kv, outbox, session, themNow, useSession } from '@/data';
 import { playAmore } from '@/demo/partner';
 import { openSquare } from '@/demo/square';
 import { ask, isOpen, sheet, slip } from '@/paper/Over';
@@ -31,7 +31,12 @@ const askedToRing = () => {
 const ROOMS = ['/', '/together', '/memories', '/piazza'];
 
 export function Life() {
-  const { couple, demo, handoffAsked, handoffWaiting, status } = useSession();
+  const path = usePathname();
+  const where = useRef(path);
+  useEffect(() => {
+    where.current = path;
+  }, [path]);
+  const { couple, demo, handoffAsked, handoffWaiting, leftBy, status } = useSession();
   useEffect(() => {
     if (session.state.status === 'boot') void session.boot();
   }, []);
@@ -67,6 +72,20 @@ export function Life() {
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [handoffWaiting, couple?.id]);
+  // It is over. What the phone still does for the two of us outside the app stops in the same moment.
+  useEffect(() => session.onParted(() => void forgetOutside()), []);
+  // The other one has ended it, now or while this phone was asleep. Said once, plainly, by us and not by a notification.
+  useEffect(() => {
+    if (leftBy === undefined || status !== 'in') return;
+    void forgetOutside();
+    void KeyboardController.dismiss();
+    sheet.close();
+    if (where.current !== '/') router.dismissTo('/');
+    const t = setTimeout(() => {
+      void ask({ keep: 'hug', title: `${leftBy || AMORE} has left`, body: 'Everything you two shared here is deleted, on both phones. What you kept only for yourself is still in your album. Be good to yourself today.', yes: 'All right' }).then(() => session.heardOfIt());
+    }, 1400);
+    return () => clearTimeout(t);
+  }, [leftBy, status]);
   // Outside the app: the phone may wake us, widgets are renewed when you leave, and a tap on a notification leads somewhere.
   useEffect(() => {
     if (status !== 'in' || demo) return;
@@ -91,11 +110,6 @@ export function Life() {
   // Asked when there is somebody to hear from. Not on the first screen, before anybody knows why,
   // and never into the middle of something. It counts when it was answered, not when it was shown:
   // a phone call can come in between, and then nobody would ever hear from their person.
-  const path = usePathname();
-  const where = useRef(path);
-  useEffect(() => {
-    where.current = path;
-  }, [path]);
   useEffect(() => {
     if (status !== 'in' || demo || !couple || askedToRing().soon) return;
     const calm = () => AppState.currentState === 'active' && ROOMS.includes(where.current) && !isCovered() && !isOpen() && !KeyboardController.isVisible();
@@ -105,7 +119,7 @@ export function Life() {
       if (Date.now() < from || quiet < 3) return;
       clearInterval(t);
       if (await mayRemind()) return;
-      const yes = await ask({ keep: 'letter', title: `Shall I ring when ${themNow().name} writes?`, body: 'For messages, kisses and letters. At night only a whisper. You can change all of it in your room.', yes: 'Yes please', no: 'Not now' });
+      const yes = await ask({ keep: 'letter', title: `Do you want a notification when ${themNow().name} writes?`, body: 'Also for kisses and letters. At night they come without a sound. You can change all of it in your room.', yes: 'Yes please', no: 'Not now' });
       kv.set('may-ring', `${askedToRing().n + 1}|${Date.now()}`);
       if (yes && (await askThePhone())) await openTheDoor().catch(() => {});
     }, 2000);

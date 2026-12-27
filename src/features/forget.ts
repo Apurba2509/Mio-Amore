@@ -1,7 +1,8 @@
 /**
- * "This phone forgets everything." The documents, photos and keys go in Session.signOut. This is
- * all the rest: what the phone does for us outside the app, and the copies it made on the way.
- * It also runs at every start while nobody is signed in, in case the last time was cut short.
+ * "This phone forgets everything." The documents, photos and keys go in Session.signOut, or in
+ * Session.part when two people break up. This is all the rest: what the phone does for us outside
+ * the app, and the copies it made on the way. It also runs at every start while nobody is signed in,
+ * in case the last time was cut short.
  */
 import { Image } from 'expo-image';
 import { Directory, Paths } from 'expo-file-system';

@@ -26,6 +26,8 @@ import { said, tally } from './tally';
 
 /** Older than this and it is not news any more, only history that has just been synced. */
 const NEWS = 90_000;
+/** Written anew under the old name, or, like a photo, chosen a while before it could be sent. */
+const NEW_AGAIN = new Set<AnyDoc['k']>(['mood', 'answer', 'pinned', 'msg']);
 const SEEN = 'touched';
 
 /** Home listens here, so my own otter can feel it. */
@@ -86,7 +88,7 @@ export function useArrivals() {
     const hear = (docs: AnyDoc[]) => {
       for (const d of docs) {
         const { path: p, them: who } = at.current;
-        if (d.by === store.me || d.gone || Date.now() - Math.max(d.at, d.k === 'mood' || d.k === 'answer' || d.k === 'pinned' ? d.up : 0) > NEWS) continue;
+        if (d.by === store.me || d.gone || Date.now() - Math.max(d.at, NEW_AGAIN.has(d.k) ? d.up : 0) > NEWS) continue;
         const name = who.name;
         if (d.k === 'touch') {
           kinds.push(d.d.k);

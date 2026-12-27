@@ -50,6 +50,7 @@ export class MemSecrets implements Secrets {
 export class MemFiles implements Files {
   m = new Map<string, Uint8Array>();
   has = async (id: string) => this.m.has(id);
+  size = async (id: string) => this.m.get(id)?.length ?? 0;
   write = async (id: string, b: Uint8Array) => void this.m.set(id, b);
   read = async (id: string) => this.m.get(id)!;
   remove = async (id: string) => void this.m.delete(id);

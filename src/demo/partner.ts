@@ -1,5 +1,6 @@
 /** The pretend partner answers. Only while somebody is looking around, never in a real account. */
 import { live, store } from '@/data';
+import { saidAt } from '@/data/receipts';
 import type { AnyDoc, DocMap } from '@/data/types';
 import { findWay } from '@/features/map/find';
 import { distanceKm } from '@/lib/geo';
@@ -49,7 +50,12 @@ export function playAmore() {
   const off = store.onLocal((doc: AnyDoc) => {
     if (doc.by === DEMO.me && !doc.gone && (doc.k === 'game' || doc.k === 'move')) return think(doc.k === 'game' ? doc.id : doc.d.game);
     if (doc.k !== 'msg' || doc.by !== DEMO.me || doc.me || doc.gone || Date.now() - doc.at > 3000) return;
-    later(700, () => store.put('seen', { upTo: doc.at }, { id: `seen:${DEMO.them}`, by: DEMO.them }));
+    // On its way, on her phone, read: at the pace of a good connection.
+    const told = (got: number, upTo: number) => store.put('seen', { upTo, got }, { id: `seen:${DEMO.them}`, by: DEMO.them });
+    const before = store.get<'seen'>(`seen:${DEMO.them}`)?.d.upTo ?? 0;
+    later(260, () => store.markClean(doc.id, doc.up));
+    later(620, () => told(saidAt(doc), before));
+    later(1150, () => told(saidAt(doc), saidAt(doc)));
     later(1300, () => here(true));
     if (doc.d.t !== 'text' && doc.d.t !== 'sticker') later(1600, () => store.put('react', { on: doc.id, e: 'heart' }, { id: `react:${doc.id}:${DEMO.them}`, by: DEMO.them }));
     answer(doc.d).forEach((d, i) => later(3100 + i * 1500, () => {

@@ -14,6 +14,11 @@ test('everything written on paper is readable, by day and by candlelight', () =>
     check('ink', t.ink, ground, 7);
     check('soft ink', t.soft, ground, 4.5);
     check('faint ink', t.faint, ground, 3);
+    // Small, and it only says something by its colour: seen against the page, and never mistaken for the other one.
+    check('the blue ticks', t.read, ground, 4);
+    const [r, , b] = hex(t.read);
+    const [fr, , fb] = hex(t.faint);
+    assert.ok(b - r > 0.3 && fr > fb, `${room}: blue ticks have to be blue, and the others not`);
     check('the main button', t.onCherry, hex(t.cherry), 4.5);
     for (const name of ['cream', 'blush', 'butter', 'sage', 'marina'] as CardName[]) check(`the ${name} card`, t[name].ink, hex(t[name].bg), 4.5);
   }

@@ -12,7 +12,7 @@ import { usePrefs } from '@/data/prefs';
 import { mayRemind } from '@/features/out/ring';
 import { askAboutKeys } from '@/features/you/keys';
 import { Passport } from '@/features/you/Passport';
-import { hourText, openAgain, openBorn, openLock, openLook, openNames, openPhone, openPlace, openPrivate, openQuiet, openRing, openSince, openSmall } from '@/features/you/sheets';
+import { breakUp, hourText, openAgain, openBorn, openLock, openLook, openNames, openPhone, openPlace, openPrivate, openQuiet, openRing, openSince, openSmall } from '@/features/you/sheets';
 import { openWall } from '@/features/you/Wall';
 import { buzz } from '@/feel';
 import { dayOf } from '@/lib/dates';
@@ -71,6 +71,7 @@ export default function You() {
     const sub = AppState.addEventListener('change', (x) => x === 'active' && look());
     return () => sub.remove();
   }, [open]);
+  const [ending, setEnding] = useState(false);
   const feels = [p.sounds && 'sounds', p.haptics && 'touch'].filter(Boolean).join(' and ');
   return (
     <View style={[s.fill, { backgroundColor: t.ground }]}>
@@ -99,8 +100,8 @@ export default function You() {
             </View>
           ) : null}
           <Part title="On this phone">
-            {Platform.OS === 'android' && !demo ? <Entry title="On your home screen" now="six little pictures" onPress={openWall} /> : null}
-            <Entry title="What may ring" now={!may ? 'not allowed yet' : n === rings.length ? 'everything' : n ? `${n} of ${rings.length}` : 'nothing'} onPress={openRing} />
+            {Platform.OS === 'android' && !demo ? <Entry title="On your home screen" now="six widgets" onPress={openWall} /> : null}
+            <Entry title="Notifications" now={!may ? 'not allowed yet' : n === rings.length ? 'all of them' : n ? `${n} of ${rings.length}` : 'none'} onPress={openRing} />
             <Entry title="Quiet at night" now={p.quiet ? `${hourText(p.quietFrom)} to ${hourText(p.quietTo)}` : 'never'} onPress={openQuiet} />
             <Entry title="Light, sound, touch" now={feels || 'silent'} onPress={openPhone} />
             {Platform.OS === 'web' ? null : <Entry title="The lock" now={p.lock ? 'locked' : 'open'} onPress={openLock} />}
@@ -110,6 +111,11 @@ export default function You() {
             <Entry title="Who can see what" now="only you two" onPress={openPrivate} />
             <Entry title="Small print" now="who made what" onPress={openSmall} />
           </Part>
+          {couple && !demo ? (
+            <Part title="You two">
+              <Entry title="Break up" now={ending ? 'one moment' : `with ${them.name}`} onPress={() => (ending ? undefined : void breakUp(them.name, setEnding))} />
+            </Part>
+          ) : null}
           {demo ? <Stitched title="Begin for real" onPress={() => void session.endDemo().then(() => router.dismissTo('/'))} style={s.middleSelf} /> : null}
         </View>
       </ScrollView>

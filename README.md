@@ -37,9 +37,10 @@ Hold a finger on the water at the same time, and your otters hold hands.
 
 A string between two tins. Messages, photos, voice, stickers made of your own
 otter, drawings that draw themselves again, folded notes, and messages for later.
+One tick is on its way, two have arrived, blue is read.
 
 <p>
-  <img src="docs/preview/chat.jpg" width="24%" alt="The chat">
+  <img src="docs/preview/chat.jpg" width="24%" alt="The chat. Blue ticks: Mia has read it. Grey ones: it has arrived">
   <img src="docs/preview/chat-more.jpg" width="24%" alt="Everything you can send">
 </p>
 
@@ -134,6 +135,8 @@ also when the app is closed.
 - Surprises are not sent early and hidden. They do not leave the server before
   their day, by the server's own clock.
 - Notifications carry no content. The phone fetches it and writes them itself.
+- If it ends, everything the two of you shared is deleted, on both phones and on the
+  server, and nobody new ever gets any of it.
 - No ads, no trackers, no streaks to lose.
 
 ## Run it

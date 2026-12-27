@@ -2,7 +2,7 @@
  * Photos, voice notes and drawings. Saved as files on this phone, sealed, cut
  * into pieces under Firestore's 1 MB limit, and fetched only when looked at.
  */
-import { Bytes, deleteDoc, doc, type Firestore, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
+import { Bytes, deleteDoc, doc, type Firestore, getDoc, getDocFromServer, serverTimestamp, setDoc } from 'firebase/firestore';
 
 import type { KeyValue } from './channel';
 import { type Aes, seal, unseal } from './crypto';
@@ -10,6 +10,8 @@ import { newId } from './store';
 
 export interface Files {
   has(id: string): Promise<boolean>;
+  /** In bytes. 0 if it is not here. */
+  size(id: string): Promise<number>;
   write(id: string, bytes: Uint8Array): Promise<void>;
   read(id: string): Promise<Uint8Array>;
   remove(id: string): Promise<void>;
@@ -67,11 +69,24 @@ export class Blobs {
 
   private setQueue(q: string[]) {
     this.kv.set(QUEUE, JSON.stringify(q));
+    this.left = undefined;
+    this.leftSubs.forEach((f) => f());
   }
 
   get waiting() {
     return this.queue().length;
   }
+
+  private left?: ReadonlySet<string>;
+  private leftSubs = new Set<() => void>();
+  /** Which files are still on their way up. The same set until that changes. */
+  unsent = (): ReadonlySet<string> => (this.left ??= new Set(this.queue()));
+  onUnsent = (f: () => void) => {
+    this.leftSubs.add(f);
+    return () => {
+      this.leftSubs.delete(f);
+    };
+  };
 
   /** `ext` is part of the id, so files keep a proper name. */
   async put(bytes: Uint8Array, ext: string): Promise<string> {
@@ -172,26 +187,46 @@ export class Blobs {
     return undefined;
   }
 
-  /** Only from this phone: on the server they belong to whoever wrote them. */
+  /** Only from this phone. What had not been sent yet stays unsent. */
   async forget(ids: string[]) {
-    for (const id of ids) await this.files.remove(id).catch(() => {});
+    const out = new Set(ids);
+    if (this.queue().some((id) => out.has(id))) this.setQueue(this.queue().filter((id) => !out.has(id)));
+    for (const id of ids) {
+      this.kv.remove(`sent:${id}`);
+      await this.files.remove(id).catch(() => {});
+    }
   }
 
   /** Signing out: no photo, no voice and no film stays behind. */
   async wipe() {
     clearTimeout(this.retryTimer);
     this.going.clear();
+    this.left = undefined;
     await this.files.clear();
   }
 
   async drop(id: string) {
-    this.setQueue(this.queue().filter((q) => q !== id));
-    this.kv.remove(`sent:${id}`);
-    await this.files.remove(id).catch(() => {});
+    await this.forget([id]);
     const route = this.routes[0];
-    if (!this.fs || !route) return;
-    const first = await getDoc(doc(this.fs, route.path, `${id}.0`)).catch(() => undefined);
-    const n = (first?.data() as { n?: number } | undefined)?.n ?? 0;
-    for (let i = 0; i < n; i++) await deleteDoc(doc(this.fs, route.path, `${id}.${i}`)).catch(() => {});
+    if (this.fs && route) await this.shred(id, route.path).catch(() => {});
+  }
+
+  /** The names under which these lie on the server. Only of what is also here, because its size says how many pieces it has. */
+  async pieces(ids: string[]): Promise<string[]> {
+    const out: string[] = [];
+    for (const id of ids) {
+      const n = Math.ceil((await this.files.size(id).catch(() => 0)) / PIECE);
+      for (let i = 0; i < n; i++) out.push(`${id}.${i}`);
+    }
+    return out;
+  }
+
+  /** Takes a file away from one place on the server. Without a signal it says so, and can simply be asked again. */
+  async shred(id: string, path: string) {
+    if (!this.fs) return;
+    const first = await getDocFromServer(doc(this.fs, path, `${id}.0`));
+    const n = (first.data() as { n?: number } | undefined)?.n ?? 0;
+    // The first piece knows how many there are, so it goes last.
+    for (let i = n - 1; i >= 0; i--) await deleteDoc(doc(this.fs, path, `${id}.${i}`));
   }
 }

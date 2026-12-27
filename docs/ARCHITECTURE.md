@@ -22,6 +22,7 @@ carries it on. With no server configured the app is complete on one phone.
 | `crypto.ts`, `aes.ts` | Keys, sealing, recovery code, couple code |
 | `session.ts` | Accounts, signing in on a new phone, couple codes, breaking up, changing password |
 | `blobs.ts`, `files.ts` | Photos and voice notes: a file on the phone, sealed, cut into pieces under Firestore's 1 MB limit, fetched when looked at |
+| `receipts.ts` | One tick, two ticks, blue: how far something I wrote has come. Small and pure, tested |
 | `gifts.ts` | Surprises that open by themselves at a chosen time, guarded by the server's clock |
 | `live.ts` | Right-now things: online, typing, holding hands, position. One small sealed document per person, overwritten, no history |
 | `piazza.ts` | The public side: profiles, follows, posts, loves, comments, reports. Kept apart from everything private |
@@ -43,7 +44,8 @@ Files ending in `.web.ts` are the browser versions.
   until it has caught up, why a new phone that comes home sends nothing at all of what
   it found from before the pairing, and why a phone that sees an older page on the
   server than its own puts the newer one back (`channel.ts`, `Store.outdated`).
-- `gone: 1` is a deletion that still has to reach the other phone.
+- `gone: 1` is a deletion that still has to reach the other phone (`Store.drop`). Only when two
+  people break up is something taken out without such a mark (`Store.purge`).
 - `me: 1` syncs only to the author's own account. The partner never gets it.
 
 ## Encryption
@@ -91,9 +93,9 @@ in the profile of whoever wrote them.
    the code in **one** transaction. `members/{uid}` can only be created once, so
    nobody can be in two couples, even if two codes are entered at the same moment.
 4. The first phone hears about it through its own `members` document.
-5. Leaving: either phone can end it. The shared space on the server is emptied;
-   both phones may clean up, and it does not matter who is first. Each person
-   keeps what they wrote themselves, and what the other wrote leaves the phone.
+5. From then on everything either of them made while waiting belongs to both. A small private
+   page (`pair:<me>`) notes with whom, so that a phone that was signed out when it ended knows
+   which of its old pages are not its own alone.
 
 The rules that enforce all this are in `firestore.rules`, with comments.
 
@@ -109,8 +111,21 @@ couples at once to see that nobody is ever left waiting.
   thing any part of the app remembers (`Session.signOut` keeps only what is on its short
   list of things that belong to the phone). What lives outside the app is undone by
   `features/forget.ts`. The server keeps the sealed copy, so signing in brings it back.
-- **Parting** deletes what the other one wrote, with their photos, from my phone. What I
-  wrote stays mine.
+- **Breaking up** (`Session.leave`, "Break up" on the page with your passport) deletes everything
+  the two shared, on both phones and on the server, no matter who wrote it. What stays is who I am,
+  and what I kept only for myself, except surprises that were still waiting for the other one. The
+  next partner gets nothing of it, not even the name of a page. In this order:
+  1. The server is told that it is over. Without a signal that fails at once, and nothing has
+     happened.
+  2. The phone lets go of everything in the same moment (`letGo`): documents, photos, keys, and every
+     small thing any part of the app remembers. `OF_THE_PERSON` is the short list of what stays.
+  3. Behind that, the phone that ended it empties the couple's space (`sweep`). If it is cut off, it
+     goes on at its next start. The other phone waits a little, and does it if nobody else has.
+  4. Each phone tidies its own corner of the server, where the pages from before the couple still
+     lie as a copy (`clearCorner`).
+
+  Whoever was left is told once, in plain words, the next time they open the app (`leftBy`). There is
+  no notification for that. The very first version kept everybody's own half; `heal` puts that away.
 - **Erasing the account** (`Session.erase`) does both on the server as well: the couple's space,
   their window on the square, the account, and what this person has said in other people's
   windows (`Piazza.takeDown`). The window goes first, because nobody else would be allowed to
@@ -119,8 +134,8 @@ couples at once to see that nobody is ever left waiting.
 - **Where I am** is shared with one person. The switch remembers whom (`map/spots.ts`), so a
   new partner never inherits a yes that was meant for somebody else.
 
-`tests/cloud/forget.test.ts` checks this. It fails if a new corner of the app remembers
-something and nobody thinks of forgetting it.
+`tests/cloud/forget.test.ts` and `parting.test.ts` check this. They fail if a new corner of the app
+remembers something and nobody thinks of forgetting it.
 
 ## The shell of the app
 
@@ -133,10 +148,15 @@ become a couple, sheets and slips, hearts and confetti, and the lock.
   world outside it.
 - **Back online** (`features/online.ts`): Firestore waits up to a minute between
   two tries. The phone tells us the second there is a network again, and we open
-  a new connection then, and also when the app was put aside for half a minute.
+  a new connection then, and also when the app was put aside for more than eight seconds:
+  Android cuts the connections of an app that sleeps, without telling it.
 - **Signed out**, `(rooms)/_layout.tsx` shows `Start`. An account can begin on
   this phone only (no email) and become a real one later without losing anything
   (`session.keep`).
+- **Out of sight** (`features/Room.tsx`, `InSight` in `data/index.ts`): the rooms stay mounted under
+  the chat, so coming back is instant. But they do not listen there. Measured on the emulator while
+  somebody writes quickly: Home used to be redrawn 29 times behind the chat, now not at all, and a
+  letter is heard after 25 ms instead of 270.
 - **The scene** is drawn by one Skia canvas for the bay and one for the sea.
   `scene/clock.ts` decides whether it moves: `useAwake()` is false when another
   page, a sheet or the lock covers it.
@@ -150,13 +170,21 @@ become a couple, sheets and slips, hearts and confetti, and the lock.
 ## Chat
 
 `chat/rows.ts` (pure, tested) turns documents into rows: days, groups, quotes,
-reactions, unread marks. A chosen photo lies in the chat in the same moment, shown
+reactions, ticks. A chosen photo lies in the chat in the same moment, shown
 straight from the phone's own photos (`chat/develop.ts`), while the smaller copy
 that travels is made behind it. The message gets the same id, so the print never
 blinks, and what was not ready when the app was closed is finished the next time.
 "Later" sends a message through `gifts.ts`, so it does not
 exist on the other phone before its time. Drawings are kept as strokes, not as
 pictures: small, sharp at any size, and they draw themselves again.
+
+**Ticks** (`data/receipts.ts`, `chat/Ticks.tsx`): a small clock while something has not left this
+phone, one tick when it lies on the server, two when it is on the other phone, blue when it has been
+read. Each person has one page, `seen:<uid>`: `got` is written by the session whenever something
+arrives, also while the app is closed, and `upTo` by the chat page when somebody really looks at it.
+Both are times of messages, so they come from one clock only. A photo has left the phone when all of
+it is up, not when its words are. The ticks stand under the last of a few messages said in one breath,
+like the time, and wherever the next one is not as far.
 
 ## The map
 

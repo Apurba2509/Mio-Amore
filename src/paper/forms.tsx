@@ -79,6 +79,8 @@ export function PlainField({ value = '', onChangeText, onEnter, give, ref, ...p 
     before.current.clear();
     wrote(own.current, '', stands);
     setPage({ text: '', ours: true });
+    // The line empties first, then the work: Android begins a new conversation with the keyboard when a
+    // field is emptied, and nothing we do may make that take longer.
     setTimeout(work);
   };
   useImperativeHandle(give, () => (take) => hand(take, own.current.now));

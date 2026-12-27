@@ -51,7 +51,8 @@ export async function openDemo(store: Store) {
   store.put('letter', { to: 'you', title: '', body: 'if you are reading this, we argued, and you are sitting there with that face.\n\ni am probably making tea in the next room and being stubborn about it. come and get me. i am already sorry, i just do not know how to start.\n\nyou are my favourite person, even on the loud days.', when: { t: 'open', tag: 'fight' }, paper: 1, seal: 0 }, { id: 'demo-letter-1', at: now - 20 * 24 * h, ...them });
   store.put('letter', { to: 'you', title: '', body: 'one hundred days. i counted twice because i did not believe it.\n\nthank you for every single one.', when: { t: 'now' }, paper: 2, seal: 1 }, { id: 'demo-letter-2', at: now - 90 * 24 * h, ...them });
   store.put('opened', { letter: 'demo-letter-2' }, { id: 'opened:demo-letter-2', at: now - 90 * 24 * h });
-  const say = (n: number, ago: number, d: DocMap['msg'], mine?: 1) => store.put('msg', d, { id: `demo-msg-${n}`, at: now - ago, ...(mine ? {} : them) });
+  // As if they had come over the server at the time: sent long ago, not just now.
+  const say = (n: number, ago: number, d: DocMap['msg'], mine?: 1) => store.applyRemote([{ id: `demo-msg-${n}`, k: 'msg', by: mine ? DEMO.me : DEMO.them, at: now - ago, up: now - ago, d }]);
   say(1, 26 * h, { t: 'text', text: 'did you see the moon??' });
   say(2, 26 * h - 1 * min, { t: 'text', text: 'looking at it right now' }, 1);
   say(3, 26 * h - 2 * min, { t: 'text', text: '🌙🥹' });

@@ -37,6 +37,7 @@ neon, no stock icons as decoration, no emoji as interface, no "Welcome back!".
 | A sheet with more below | The paper goes on under a seam, and the button stays in sight | `Roll` and its `foot` |
 | Moving between rooms | Five keepsakes on a shelf, sewn on with red thread | `Dock` |
 | The two of you | Marbled paper that no other couple has | `Marble`, `Endpaper` |
+| How far a message has come | One tick, two ticks, blue, drawn with a fine pen while you watch | `chat/Ticks.tsx` |
 | Being connected in chat | A string that hangs between two tins, and trembles when somebody speaks | `chat/Strung.tsx` |
 | A message to be found later | A folded note you open with a tap | `chat/Slip.tsx` |
 | A drawing | Wool on paper, drawn again before your eyes | `chat/Ink.tsx` |

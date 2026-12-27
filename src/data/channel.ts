@@ -35,6 +35,8 @@ export interface ChannelOptions {
   kv: KeyValue;
   /** Which local documents belong in this stream. */
   owns: (d: AnyDoc) => boolean;
+  /** Lies on the server, and is not wanted here any more. */
+  skip?: (d: AnyDoc) => boolean;
   onState?: (s: ChannelState) => void;
 }
 
@@ -148,10 +150,13 @@ export class Channel {
           }
         }),
       );
-      const docs = part.filter((d): d is AnyDoc => !!d && typeof d.id === 'string');
+      // Opening them took a moment. Somebody may have signed out meanwhile, and then nothing may be left here.
+      if (!this.running) return;
+      const docs = part.filter((d): d is AnyDoc => !!d && typeof d.id === 'string' && !this.o.skip?.(d));
       store.applyRemote(docs);
       if (store.outdated(docs, this.o.owns)) this.soon(400);
     }
+    if (!this.running) return;
     if (top) kv.set(this.cursorKey, String(top));
     this.set({ caughtUp: this.state.caughtUp || !snap.metadata.fromCache, locked: this.state.locked + locked, error: undefined });
     if (this.state.caughtUp) {

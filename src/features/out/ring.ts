@@ -93,9 +93,10 @@ const mark = (s: string) => {
 
 const faces = () => (Platform.OS === 'ios' ? new Directory(Paths.cache, 'faces') : new Directory(place ?? Paths.cache.uri, 'faces'));
 
-/** Signed out: nothing rings any more, nothing lies on the lock screen, and their face is gone. */
+/** Signed out, or it is over: nothing rings any more, nothing lies on the lock screen, and their face is gone. */
 export async function silence() {
   last = [];
+  kv.remove('reminders'); // what is planned from now on is planned afresh
   await putAway();
   for (const n of await Notifications.getAllScheduledNotificationsAsync().catch(() => [])) if (OURS.test(n.identifier)) await Notifications.cancelScheduledNotificationAsync(n.identifier).catch(() => {});
   if (faces().exists) faces().delete();

@@ -22,9 +22,9 @@ const String_ = Animated.createAnimatedComponent(Path);
 const TALL = 26;
 
 /** Where they are, in words. Never a red dot, never a reproach. */
-export function whereabouts(them: Someone, live: ReturnType<typeof useLive>, now = Date.now()): { text: string; writing: boolean } {
+export function whereabouts(them: Someone, live: Pick<ReturnType<typeof useLive>, 'theirs' | 'online'>, now = Date.now()): { text: string; writing: boolean } {
   const { theirs, online } = live;
-  if (!them.here) return { text: 'not here yet', writing: false };
+  if (!them.here) return { text: '', writing: false };
   if (theirs?.typing && now - theirs.typing < 6500) return { text: 'is writing', writing: true };
   if (online) return { text: 'here now', writing: false };
   if (!theirs?.seen) return { text: '', writing: false };
@@ -102,18 +102,21 @@ export const Strung = memo(function Strung({ them, sent, came }: { them: Someone
         </View>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`${them.name}, ${text}`}
+          accessibilityLabel={them.here ? `${them.name}, ${text}` : 'Nobody yet'}
           onPress={() => {
             feel.tap();
             nod.set(withSequence(withTiming(1, { duration: 90 }), withSpring(0, SPRING.bouncy)));
           }}
           style={s.who}>
-          <Animated.View style={face}>
-            <Face who={them} size={50} tilt={-3} eyes={writing ? 'happy' : 'dot'} />
-          </Animated.View>
+          {/* No face and no name while nobody holds the other tin. After a break-up it would look as if somebody were still there. */}
+          {them.here ? (
+            <Animated.View style={face}>
+              <Face who={them} size={50} tilt={-3} eyes={writing ? 'happy' : 'dot'} />
+            </Animated.View>
+          ) : null}
           <View style={s.words}>
             <Ink kind="h2" numberOfLines={1}>
-              {them.name}
+              {them.here ? them.name : 'Nobody yet'}
             </Ink>
             {text ? (
               <Ink kind="small" color={writing ? (t.night ? '#F08A98' : t.cherry) : t.faint} numberOfLines={1} style={s.status}>

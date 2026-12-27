@@ -6,7 +6,7 @@ finished, changed or thought of.
 
 Status words: **seen on Android** (used on an emulated phone, mostly with two real
 accounts), **seen in the browser**, **tested** (automatic tests only), **built**
-(written, nobody has watched it work), **open**. Written 27 December 2026.
+(written, nobody has watched it work), **open**. Written 27 December 2026, last changed on the 28th.
 
 ## What Apurba asked for
 
@@ -24,29 +24,33 @@ accounts), **seen in the browser**, **tested** (automatic tests only), **built**
 | "What is it?" as one knows it from Scribble | **Seen on Android**: 160 single words, three to choose from, 90 seconds, a letter or two that show up, a line to talk, "so close!" |
 | Short instructions for every game | **Seen on Android**: the first time by themselves, later behind the "?" |
 | Small Instagram: photos, films, following couples | **Seen on Android**: window, film made small and posted in the background. Following, asking, blocking: **tested**, and seen with the pretend couples |
-| Meticulously designed notifications | **Seen on Android**, with their otter's face or their photo, quiet at night, kiss back, write back. Within about 15 minutes; within seconds only after docs/SETUP.md step 3 |
+| Meticulously designed notifications | **Seen on Android**, with their otter's face or their photo, quiet at night, kiss back, write back. Within seconds since 28 December 2026: the push key is in place, Google confirmed the knock, and Apurba's own phone rang. Without the key it is about 15 minutes |
 | Home-screen widgets | All six **seen on Android** in every situation listed in `src/features/out/README.md`. iPhone: **built** |
 | Days and years together | **Seen on Android**, also at midnight with the app closed |
 | Dates, countdowns on widgets and in notifications | **Seen** on Home, widget and in a notification. A planned reminder rang with the app closed; Android may be up to an hour late with it |
 | For both, only me, or a surprise | Dates, letters, photos: **tested**. The choice when posting to the square: **seen on Android** |
 | Own photo instead of the otter | **Seen on Android**, everywhere a face is shown |
 | No AI look, crafted | A rule for every screen: docs/DESIGN.md |
-| Smooth, familiar to our generation | Measured on the emulator, frames a second while scrolling: Home 51, chat 53 to 58, album 57, Together 50, the gelato game 55. A real phone is next |
+| Smooth, familiar to our generation | Measured on the emulator, frames a second while scrolling: Home 51, chat 47 to 58, album 57, Together 50, the gelato game 55. While somebody writes quickly, a letter is heard after 25 ms (270 before 28 December). Back from another app, the first message is with the other one in under a second (up to 14 before). A real phone is next |
 | Small phones | **Seen on Android** at 360 points wide: the rooms, and the long sheets, where the main button always stays in sight |
 | Uploading never feels like waiting | **Seen on Android**: a photo lies in the chat at once, a post is in the feed at once and goes on by itself with the app closed |
 | Production ready: Firebase, Expo, git | Firebase: accounts, database in Mumbai and rules are live, the Android app is registered. Expo: project, recipe for the stores (`eas.json`) and settings are there, no build has been made there yet. Git: a fresh copy installs from zero and passes every check, and GitHub repeats them after every push |
-| Going away again | Signing out and erasing the account: **seen on Android**, with a look at the server afterwards: nothing is left. Parting: **tested** |
+| Going away again | Signing out and erasing the account: **seen on Android**, with a look at the server afterwards: nothing is left |
+| Breaking up, from the page with your passport | **Seen on Android** on 28 December 2026, from both sides: with the chat open, with the app closed, and without a signal (then nothing happens, and it says so). Everything the two shared is gone from both phones and from the server, mine as well as theirs. What the first version had left lying around goes away by itself with the update |
+| One tick, two ticks, blue | **Seen on Android**, sent, arrived and read by a second account, also with the app put aside |
 | Documentation for other AI models | This folder, AGENTS.md, and a README in `src/features/out` and in each of `modules` |
+
+**On a real phone and the real server** (28 December 2026): installing, signing up, the couple
+code, messages both ways, a kiss, a reaction, ringing with the app closed, and erasing the
+partner's account again. The partner was `tests/robot.ts`.
 
 ## Still open, in this order
 
-1. On a real Android phone: how it feels, how it sounds, how the widgets look on
-   that phone's own home screen. Some makers stop apps in the background; if news
-   come late, look for "battery" in the phone's settings for the app.
-2. Two real people on the real server (docs/SETUP.md step 2 is done).
-3. Notifications within seconds: everything is prepared, only the key is missing that
-   Apurba has to make (docs/SETUP.md step 3.3).
-4. Everything that needs an account or money: docs/SETUP.md.
+1. How it feels day after day on a real phone: speed, sounds, the widgets on that phone's own
+   home screen, the map outdoors. Some makers stop apps in the background; if news come
+   late, look for "battery" in the phone's settings for the app.
+2. Two real people, each with a phone.
+3. Everything that needs money or a store: docs/SETUP.md step 5.
 
 To try two people on one computer: `tests/robot.ts` is a second person made of code. It
 also plays every game, draws and guesses. With `--real --answers` it is the partner of a real

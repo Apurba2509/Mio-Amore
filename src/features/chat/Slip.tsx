@@ -11,7 +11,6 @@ import { FACES } from '@/features/home/casting';
 import { usePicture } from '@/features/photos';
 import { buzz, feel } from '@/feel';
 import { clock, dayOf, relativeDay } from '@/lib/dates';
-import { Face } from '@/paper/Face';
 import { KEEP, type KeepName } from '@/paper/keep';
 import { Fibre, Ink, Keep, Print, usePaper } from '@/paper/kit';
 import { lift } from '@/paper/Lift';
@@ -23,6 +22,7 @@ import { rawPhoto } from './develop';
 import { InkView } from './Ink';
 import { reactOf } from './look';
 import { bigEmoji, gist, type Row } from './rows';
+import { Ticks, WAY_WORDS } from './Ticks';
 import { VoiceNote } from './Voice';
 
 const TORN = require('#/assets/paper/torn.png');
@@ -278,7 +278,7 @@ export const Slip = memo(function Slip(p: SlipProps) {
     return { opacity: Math.min(1, b * 2.5), transform: [{ translateX: x.get() + from * 34 * (1 - b) }, { translateY: 40 * (1 - b) }, { rotate: `${from * 5 * (1 - b)}deg` }, { scale: (1 - 0.025 * press.get()) * (0.84 + 0.16 * b) }] };
   });
   const arrow = useAnimatedStyle(() => ({ opacity: Math.min(1, x.get() / 50), transform: [{ translateX: Math.min(0, x.get() - 56) * 0.5 }, { scale: 0.7 + 0.3 * Math.min(1, x.get() / 56) }] }));
-  const say = `${row.mine ? 'You' : them.name}: ${gist(row.m)}, ${clock(row.m.at)}`;
+  const say = `${row.mine ? 'You' : them.name}: ${gist(row.m)}, ${clock(row.m.at)}${row.way ? `, ${WAY_WORDS[row.way]}` : ''}`;
   const t = usePaper();
   return (
     <View style={[s.line, { alignItems: row.mine ? 'flex-end' : 'flex-start', marginTop: row.first ? 12 : 3 }]}>
@@ -309,14 +309,14 @@ export const Slip = memo(function Slip(p: SlipProps) {
             {row.opens ? `only you see this. It goes out ${relativeDay(dayOf(row.opens)).replace(/^[TY]/, (c) => c.toLowerCase())}, ${clock(row.opens)}` : 'only you see this'}
           </Ink>
         </View>
-      ) : row.last || row.seen ? (
+      ) : row.last || row.ticks ? (
         <View style={[s.foot, row.reacts.length > 0 && s.lower, { flexDirection: row.mine ? 'row' : 'row-reverse' }]}>
           {row.last ? (
             <Ink kind="tiny" faint>
               {clock(row.m.at)}
             </Ink>
           ) : null}
-          {row.seen ? <Face who={them} size={20} /> : null}
+          {row.ticks && row.way ? <Ticks id={row.id} at={row.m.at} way={row.way} /> : null}
         </View>
       ) : null}
     </View>

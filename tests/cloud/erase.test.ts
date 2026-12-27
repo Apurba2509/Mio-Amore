@@ -8,42 +8,10 @@ import { after, afterEach, test } from 'node:test';
 import { Piazza } from '@/data/piazza';
 
 import { couple, LOOK, type Phone, signedIn, signedUp, switchOff, until, wait } from '../helpers';
+import { left, naming, under } from '../owner';
 
 afterEach(switchOff);
 after(() => setTimeout(() => process.exit(), 50));
-
-/* ---------------------------------------------- the eyes of the owner */
-
-const DOCS = 'http://127.0.0.1:8080/v1/projects/demo-mio-amore/databases/(default)/documents';
-const ask = async (url: string, body?: unknown) => {
-  const r = await fetch(url, { method: body ? 'POST' : 'GET', headers: { Authorization: 'Bearer owner' }, ...(body ? { body: JSON.stringify(body) } : {}) });
-  return r.status === 404 ? undefined : r.json();
-};
-/** A page and everything below it, also below pages that are gone themselves. */
-async function under(path: string): Promise<string[]> {
-  const found: string[] = [];
-  if ((await ask(`${DOCS}/${path}`))?.name) found.push(path);
-  const { collectionIds = [] } = await ask(`${DOCS}/${path}:listCollectionIds`, {});
-  for (const c of collectionIds) {
-    const { documents = [] } = await ask(`${DOCS}/${path}/${c}?pageSize=300&showMissing=true&mask.fieldPaths=by`);
-    for (const d of documents) found.push(...await under(d.name.split('/documents/')[1]));
-  }
-  return found;
-}
-/** Pages in any window or list that name somebody. */
-async function naming(collectionId: string, field: string, value: string): Promise<string[]> {
-  const rows = await ask(`${DOCS}:runQuery`, { structuredQuery: { from: [{ collectionId, allDescendants: true }], where: { fieldFilter: { field: { fieldPath: field }, op: 'EQUAL', value: { stringValue: value } } } } });
-  return rows.flatMap((r: { document?: { name: string } }) => (r.document ? [r.document.name.split('/documents/')[1]] : []));
-}
-/** All that is left of a person and of the couple they were in. */
-async function left(uid: string, us?: string) {
-  const all = [...await under(`users/${uid}`), ...await under(`members/${uid}`)];
-  for (const what of ['comments', 'loves', 'activity']) all.push(...await naming(what, 'by', uid));
-  if (!us) return all;
-  all.push(...await under(`couples/${us}`), ...await under(`profiles/${us}`), ...await naming('handles', 'couple', us));
-  for (const side of ['from', 'to']) all.push(...await naming('follows', side, us));
-  return all;
-}
 
 /* ------------------------------------------------------------ the people */
 
@@ -96,9 +64,9 @@ test('whoever erases their account leaves nothing behind, and nobody else loses 
   assert.deepEqual(await left(asha, us), []);
   await assert.rejects(signedIn('Asha', A.email, A.password), 'the account itself is gone');
 
-  // Dev hears of it, keeps his own words, and is free again. What he said elsewhere goes with the couple.
+  // Dev hears of it, and is free again. What the two of them said to each other is gone on his side too.
   await until(() => !B.session.state.couple && !!B.session.state.code, 'Dev is on his own');
-  assert.ok(B.store.get(kept));
+  assert.equal(B.store.get(kept), undefined);
   assert.equal(B.store.get(mine), undefined);
   await until(async () => !(await naming('comments', 'by', dev)).length, 'and has taken back what he said');
   assert.ok((await under(`users/${dev}`)).length, 'his account is untouched');

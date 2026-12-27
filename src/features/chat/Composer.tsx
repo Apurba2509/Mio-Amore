@@ -1,6 +1,6 @@
 /** Where you write. A strip of paper at the bottom: words, a voice, or something out of the drawer. */
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { AppState, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import { KeyboardController } from 'react-native-keyboard-controller';
 import Animated, { FadeIn, FadeOut, interpolate, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withSpring, withTiming, ZoomIn, ZoomOut } from 'react-native-reanimated';
@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { scheduleOnRN } from 'react-native-worklets';
 
-import { kv, live, type Someone } from '@/data';
+import { kv, live, session, type Someone } from '@/data';
 import { buzz, feel } from '@/feel';
 import { mmss } from '@/lib/peaks';
 import { type Give, type Input, PlainField } from '@/paper/forms';
@@ -22,7 +22,6 @@ import { openDrawer } from './Drawer';
 import { Stitches } from './Voice';
 import { useRecorder } from './voice-box';
 
-const DRAFT = 'draft';
 
 /** A sheet of paper, folded into a plane. */
 const Plane = ({ color }: { color: string }) => (
@@ -39,13 +38,15 @@ const Mic = ({ color }: { color: string }) => (
   </Svg>
 );
 
-export function Composer({ them, me, re, pen, onRe, onHeight }: { them: Someone; me: Someone; re?: Msg; /** Every new number puts the pen into your hand. */ pen: number; onRe: (m?: Msg) => void; onHeight: (h: number) => void }) {
+export const Composer = memo(function Composer({ them, me, re, pen, onRe, onHeight }: { them: Someone; me: Someone; re?: Msg; /** Every new number puts the pen into your hand. */ pen: number; onRe: (m?: Msg) => void; onHeight: (h: number) => void }) {
   const t = usePaper();
   const inset = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const [text, setText] = useState(() => kv.get(DRAFT) ?? '');
+  // For this one person. Whoever comes after them must never find a sentence that was begun for somebody else.
+  const [place] = useState(() => `draft:${session.state.couple?.id ?? ''}`);
+  const [text, setText] = useState(() => kv.get(place) ?? '');
+  const [has, setHas] = useState(!!text.trim());
   const input = useRef<Input>(null);
-  const has = !!text.trim();
   const told = useRef(0);
   const c = t.night ? '#F08A98' : t.cherry;
 
@@ -60,10 +61,32 @@ export function Composer({ them, me, re, pen, onRe, onHeight }: { them: Someone;
     }, 550);
     return () => clearTimeout(f);
   }, [pen, re]);
+  // Kept for the next time, but not letter by letter: each time the phone waits for its disk.
+  const draft = useRef<{ v: string; f: ReturnType<typeof setTimeout> }>(undefined);
+  const keep = useCallback(() => {
+    if (!draft.current) return;
+    const { f, v } = draft.current;
+    draft.current = undefined;
+    clearTimeout(f);
+    if (v) kv.set(place, v);
+    else kv.remove(place);
+  }, [place]);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', keep);
+    return () => {
+      sub.remove();
+      keep();
+    };
+  }, [keep]);
   const write = (v: string) => {
-    setText(v);
-    if (v) kv.set(DRAFT, v);
-    else kv.remove(DRAFT);
+    // The field keeps its text itself. For most letters there is nothing to do here, and nothing is
+    // drawn again. But when the line fills or empties we have to know it: a voice note takes the
+    // place of the field, and the one that comes back afterwards begins with this. A browser wants all of it.
+    const full = !!v.trim();
+    if (full !== has || Platform.OS === 'web') setText(v);
+    setHas(full);
+    clearTimeout(draft.current?.f);
+    draft.current = { v, f: setTimeout(keep, 600) };
     // They see that something is coming, not what.
     if (v && Date.now() - told.current > 2500) {
       told.current = Date.now();
@@ -211,14 +234,14 @@ export function Composer({ them, me, re, pen, onRe, onHeight }: { them: Someone;
                 give={give}
                 value={text}
                 onChangeText={write}
-                placeholder={`to ${them.name}`}
+                placeholder={them.here ? `to ${them.name}` : 'write it down'}
                 placeholderTextColor={t.faint}
                 selectionColor={t.cherry}
                 cursorColor={t.cherry}
                 multiline
                 maxLength={4000}
                 maxFontSizeMultiplier={1.3}
-                accessibilityLabel={`Write to ${them.name}`}
+                accessibilityLabel={them.here ? `Write to ${them.name}` : 'Write something'}
                 // With a real keyboard, Enter sends and Shift+Enter starts a new line.
                 onKeyPress={Platform.OS === 'web' ? (e) => {
                   const k = e as unknown as KeyboardEvent & { nativeEvent: KeyboardEvent };
@@ -262,7 +285,7 @@ export function Composer({ them, me, re, pen, onRe, onHeight }: { them: Someone;
       ) : null}
     </View>
   );
-}
+});
 
 const s = StyleSheet.create({
   strip: { paddingTop: 10 },

@@ -2,7 +2,7 @@
 import { FlashList, type FlashListRef, type ViewToken } from '@shopify/flash-list';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
@@ -12,6 +12,7 @@ import { PostCard } from '@/features/piazza/PostCard';
 import { newFilm, newPhotos, openFind, openNews, openPage } from '@/features/piazza/sheets';
 import { type Shown, useActivity, useApi, useFeed, useMyProfile, usePeople } from '@/features/piazza/state';
 import { Two } from '@/features/piazza/Two';
+import { Room } from '@/features/Room';
 import { buzz } from '@/feel';
 import { DOCK_H } from '@/paper/Dock';
 import { Fibre, Ink, Keep, Label, Stitched, usePaper } from '@/paper/kit';
@@ -21,7 +22,7 @@ import { useAwake } from '@/scene/clock';
 /** Also read by features/out/wake.ts. */
 const LOOKED = 'news-seen';
 
-export default function Square() {
+const Square = memo(function Square() {
   const t = usePaper();
   const inset = useSafeAreaInsets();
   const them = useThem();
@@ -161,6 +162,9 @@ export default function Square() {
       <UnderClock />
     </View>
   );
+});
+export default function Page() {
+  return <Room><Square /></Room>;
 }
 
 const s = StyleSheet.create({

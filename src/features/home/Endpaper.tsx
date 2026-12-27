@@ -2,6 +2,9 @@
  * The last page of the book. The couple's own marbled paper, with their name
  * plate pasted on. Scrolling draws the combs through the ink; scrolling back
  * lets it run together again.
+ *
+ * Whoever is alone has a paper of their own, in their own colour. No second name
+ * and no "since" may stand on it: there is nobody to count with.
  */
 import { memo } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -36,11 +39,11 @@ export const Endpaper = memo(function Endpaper({ width, below, seed, me, them, s
       if (w) finger.set(withSpring([x, y, z, 0], { damping: 13, stiffness: 34, mass: 1.2 }));
     },
   });
-  const [one, other] = inksOf(me, them);
+  const [one, other] = inksOf(me, them.here ? them : me);
   const w = Math.min(width - 76, 300);
   const ph = 146;
   return (
-    <View style={{ width, height: h }} accessible accessibilityRole="image" accessibilityLabel={`${me.name} and ${them.name}, since ${longDate(since)}. Marbled paper that only the two of you have.`}>
+    <View style={{ width, height: h }} accessible accessibilityRole="image" accessibilityLabel={them.here ? `${me.name} and ${them.name}, since ${longDate(since)}. Marbled paper that only the two of you have.` : `${me.name}. Marbled paper in one colour, that nobody else has.`}>
       <GestureDetector gesture={stir}>
         <View>
           <Marble seed={seed} mine={one} theirs={other} width={width} height={h} made={made} finger={finger} scale={SCALE} />
@@ -50,10 +53,10 @@ export const Endpaper = memo(function Endpaper({ width, below, seed, me, them, s
       <View style={[s.fold, { boxShadow: `0px 3px 12px 2px rgba(${t.shade},${t.night ? 0.7 : 0.4})`, backgroundColor: t.ground }]} />
       <Plate width={w} height={ph} style={[s.plate, { left: (width - w) / 2, top: (ENDPAPER_H - ph) / 2 + 4 }]}>
         <Ink kind="h2" color={t.cream.ink} numberOfLines={1} adjustsFontSizeToFit style={s.names}>
-          {me.name} & {them.name}
+          {them.here ? `${me.name} & ${them.name}` : me.name}
         </Ink>
         <Ink kind="small" color={t.cream.ink} style={s.since}>
-          since {longDate(since)}
+          {them.here ? `since ${longDate(since)}` : 'one colour so far'}
         </Ink>
         <Ink kind="handSmall" color="#8E2036" style={s.note}>
           nobody else has this paper

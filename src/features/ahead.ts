@@ -15,8 +15,8 @@ export interface Ahead extends Dated {
   inDays: number;
 }
 
-export function ahead({ events, parcels = [], since, them, today }: { events: Doc<'event'>[]; /** Wrapped ones from the other person. */ parcels?: Doc<'gift'>[]; since: Day; them: { name: string; birthday?: Day }; today: Day }): Ahead[] {
-  const list: Ahead[] = milestones(since, today, 2).map((m) => ({ id: m.title, day: m.day, inDays: m.inDays, kind: 'milestone', title: m.kind === 'days' ? `${m.title} of you two` : `${m.title} together` }));
+export function ahead({ events, parcels = [], since, them, today }: { events: Doc<'event'>[]; /** Wrapped ones from the other person. */ parcels?: Doc<'gift'>[]; /** Undefined while there is nobody: then there are no days to count. */ since: Day | undefined; them: { name: string; birthday?: Day }; today: Day }): Ahead[] {
+  const list: Ahead[] = (since ? milestones(since, today, 2) : []).map((m) => ({ id: m.title, day: m.day, inDays: m.inDays, kind: 'milestone', title: m.kind === 'days' ? `${m.title} of you two` : `${m.title} together` }));
   for (const e of events) {
     const next = e.d.yearly ? nextYearly(e.d.day, today) : { day: e.d.day, inDays: daysBetween(today, e.d.day) };
     if (next.inDays >= 0) list.push({ id: e.id, ...pickDay(next), kind: 'event', title: e.d.title, time: e.d.time, secret: !!e.me });
@@ -30,6 +30,9 @@ export function ahead({ events, parcels = [], since, them, today }: { events: Do
 }
 const pickDay = ({ day, inDays }: { day: Day; inDays: number }) => ({ day, inDays });
 
+/** The first day of you two. Without anybody there is none. */
+const firstDay = (couple: { at: number } | undefined, said: Day | undefined) => couple && (said ?? dayOf(couple.at));
+
 export function useAhead(): Ahead[] {
   const events = useList('event');
   const waiting = useList('gift');
@@ -37,7 +40,7 @@ export function useAhead(): Ahead[] {
   const home = useHome();
   const them = useThem();
   const today = useToday();
-  const since = home?.since ?? dayOf(couple?.at ?? Date.now());
+  const since = firstDay(couple, home?.since);
   return useMemo(() => ahead({ events, parcels: waiting.filter((g) => g.d.wrapped && g.by !== uid), since, them: { name: them.name, birthday: them.birthday }, today }), [events, since, them.birthday, them.name, today, uid, waiting]);
 }
 
@@ -45,7 +48,7 @@ export function useAhead(): Ahead[] {
 export function aheadNow(): Ahead[] {
   const { couple, uid } = session.state;
   const { name, birthday } = themNow();
-  return ahead({ events: store.list('event'), parcels: store.list('gift').filter((g) => g.d.wrapped && g.by !== uid), since: store.get<'home'>('home')?.d.since ?? dayOf(couple?.at ?? Date.now()), them: { name, birthday }, today: dayOf() });
+  return ahead({ events: store.list('event'), parcels: store.list('gift').filter((g) => g.d.wrapped && g.by !== uid), since: firstDay(couple, store.get<'home'>('home')?.d.since), them: { name, birthday }, today: dayOf() });
 }
 
 /** The question of the day, for the next few days. If nobody opens the app for longer, it stops by itself. */

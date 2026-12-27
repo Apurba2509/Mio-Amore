@@ -7,7 +7,7 @@ else is already prepared. Each step works without the ones after it.
 | --- | --- | --- | --- |
 | 1. Android file | The app on an Android phone | No | Ready: `builds/` |
 | 2. Firebase | Signing up, the couple code, everything shared for real | No, within the free plan's daily limits | **Done**: `mio-amore-755c2`, database in Mumbai, rules published |
-| 3. Expo and one push key | Notifications within seconds instead of within a quarter of an hour | No | Project and config file are there. **Only the key is missing** (step 3.3) |
+| 3. Expo and one push key | Notifications within seconds instead of within a quarter of an hour | No | **Done** on 28 December 2026 |
 | 4. iPhone | The app on an iPhone | Yes: Apple's developer membership | Set aside |
 | 5. Google Play | Anybody can install it | Yes: a one-time fee at Google | Prepared: `eas.json` |
 

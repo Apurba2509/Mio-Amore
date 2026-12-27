@@ -42,7 +42,7 @@ function Line({ label, value, onPress, big }: { label: string; value: string; on
 export const Passport = memo(function Passport({ me, them, since, width, onName, onBirthday, onSince, onLook }: { me: Someone; them: Someone; /** Undefined while there is nobody yet. */ since?: string; width: number; onName: () => void; onBirthday: () => void; onSince: () => void; onLook: () => void }) {
   const t = usePaper();
   const photo = Math.round(width * 0.34);
-  const foot = useMemo(() => [fill(`MIO<AMORE<${strip(me.name) || 'YOU'}`, 30), fill(`${since ? since.replace(/-/g, '') : '00000000'}<<${strip(them.name) || 'AMORE'}<2`, 30)], [me.name, since, them.name]);
+  const foot = useMemo(() => [fill(`MIO<AMORE<${strip(me.name) || 'YOU'}`, 30), fill(since ? `${since.replace(/-/g, '')}<<${strip(them.name) || 'AMORE'}<2` : '00000000<<1', 30)], [me.name, since, them.name]);
   return (
     <View style={[s.card, { width, backgroundColor: t.cream.bg }, rest(t, 3)]}>
       <View style={s.under}>

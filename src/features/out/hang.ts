@@ -62,6 +62,9 @@ async function plans(now: number): Promise<Record<WidgetName, Entry[]>> {
   const since = store.get<'home'>('home')?.d.since ?? dayOf(couple?.at ?? now);
   const days = Array.from({ length: AHEAD }, (_, i) => ({ i, at: i ? startOf(now, i) : now, day: addDays(dayOf(now), i) }));
   const kiss = them.here;
+  // Alone, only my own otter looks over the edge of a ticket.
+  const pair = them.here ? [mine, theirs] : [mine];
+  const looks = [me.look, them.here && them.look];
 
   const Days = light(now, getSun(), AHEAD).slice(0, Platform.OS === 'ios' ? 10 : 99).map(({ at, moment }): Entry => {
     const n = Math.max(0, daysBetween(since, dayOf(at)));
@@ -71,12 +74,12 @@ async function plans(now: number): Promise<Record<WidgetName, Entry[]>> {
   const list = aheadNow();
   const Ticket = days.map(({ at, day }): Entry => {
     const next = list.map((d) => ({ ...d, inDays: daysBetween(day, d.day) })).find((d) => d.inDays >= 0 && !d.secret);
-    if (!next) return { at, key: JSON.stringify(['none', me.look, them.look]), say: 'No date yet', url: HOME, paint: (w, h) => paintTicket({ big: '?', unit: 'days', title: 'What are you looking forward to?', when: 'Tap to write it down', tone: 'blush', pair: [mine, theirs], w, h }) };
+    if (!next) return { at, key: JSON.stringify(['none', ...looks]), say: 'No date yet', url: HOME, paint: (w, h) => paintTicket({ big: '?', unit: 'days', title: 'What are you looking forward to?', when: 'Tap to write it down', tone: 'blush', pair, w, h }) };
     const tone: CardName = next.kind === 'birthday' ? 'butter' : next.kind === 'milestone' ? 'blush' : next.kind === 'gift' ? 'sage' : 'marina';
     const big = next.inDays ? String(next.inDays) : 'Oggi';
     const unit = next.inDays === 0 ? 'today' : next.inDays === 1 ? 'more day' : 'more days';
     const when = `${weekday(next.day)}, ${spokenDate(next.day, day)}`;
-    return { at, key: JSON.stringify([big, next.title, when, tone, me.look, them.look]), say: `${next.title}, ${next.inDays ? `in ${next.inDays} days` : 'today'}`, url: HOME, paint: (w, h) => paintTicket({ big, unit, title: next.title, when, tone, pair: [mine, theirs], w, h }) };
+    return { at, key: JSON.stringify([big, next.title, when, tone, ...looks]), say: `${next.title}, ${next.inDays ? `in ${next.inDays} days` : 'today'}`, url: HOME, paint: (w, h) => paintTicket({ big, unit, title: next.title, when, tone, pair, w, h }) };
   });
 
   // How they are, as long as it is still true. After that their otter just smiles.
@@ -103,10 +106,11 @@ async function plans(now: number): Promise<Record<WidgetName, Entry[]>> {
   // What they stuck on it. It stays until they stick something over it.
   const pinned = them.uid ? store.get<'pinned'>(`pinned:${them.uid}`) : undefined;
   const cast: Cast = { ...them.look, eyes: 'side', mouth: 'w', blush: 2 };
+  const who = them.here ? them.name : 'Your person';
   const Note: Entry[] = [{
-    at: now, heart: !!pinned && kiss, key: JSON.stringify([pinned?.up, pinned?.d.tone, them.name, them.look, kiss]), url: HOME,
-    say: pinned ? `A note from ${them.name}. ${pinned.d.text ?? 'A drawing'}` : `${them.name} can leave you a note here`,
-    paint: (w, h) => paintNote({ from: them.name, ink: pinned?.d.ink, text: pinned?.d.text, tone: pinned?.d.tone ?? 'blush', cast, w, h }),
+    at: now, heart: !!pinned && kiss, key: JSON.stringify([pinned?.up, pinned?.d.tone, who, them.look, kiss]), url: HOME,
+    say: pinned ? `A note from ${who}. ${pinned.d.text ?? 'A drawing'}` : `${who} can leave you a note here`,
+    paint: (w, h) => paintNote({ from: who, ink: pinned?.d.ink, text: pinned?.d.text, tone: pinned?.d.tone ?? 'blush', cast, w, h }),
   }];
 
   return { Days, Note, Game: [game(now, uid, them.uid)], Stamp, Ticket, Print };

@@ -26,7 +26,8 @@ and it stops by itself. Only the latest place is kept, not where you have been.
 - **Your email address**, to sign you in. Your password never leaves your phone. The
   server gets a value made from it that cannot open your envelopes.
 - That the two of you belong together, and when something was sent and how big it was.
-  Not what it was.
+  Not what it was. Whether a message has arrived or been read (the ticks in the chat) is
+  sealed as well: only your partner sees it.
 - Until somebody has joined you: the name and the otter you chose, for whoever enters
   your code.
 - **On the square** (la piazza): whatever you put into your window yourselves, that is
@@ -58,8 +59,10 @@ It stays until you take it away.
 
 - **Go out on this phone** removes everything from the phone. The sealed copy on the
   server stays, so that you can come back.
-- **Part from your partner** empties the place you shared, for both of you, and takes your
-  window on the square down.
+- **Break up** (your room, at the bottom) deletes everything the two of you shared, no matter who
+  wrote it: from the server, from your phone at once, and from the other phone as soon as it is
+  online. Your window on the square is taken down. What stays on your phone is what you kept only
+  for yourself. Nothing of it can be brought back, and nobody you are with later ever gets it.
 - **Erase my account** (your room, your place) removes your account and all that is in
   it: from the phone, from the server, and what you wrote or liked in other people's
   windows. This happens at once and cannot be undone.
@@ -77,4 +80,4 @@ Write to the address on the app's page in the store, or open a question at
 <https://github.com/Apurba2509/Mio-Amore/issues>. That place is public, so please do not write
 anything private there.
 
-*Last changed: 27 December 2026*
+*Last changed: 28 December 2026*

@@ -56,6 +56,8 @@ export interface DocMap {
   home: { since?: Day; bay?: number; song?: string; motto?: string };
   /** What I call them. Private to me. */
   nick: { name: string };
+  /** Whom I belong with. Private to me, id: pair:<uid>. A phone that was signed out when it ended knows from this what is not mine alone. */
+  pair: { couple: string };
 
   msg: {
     t: 'text' | 'photo' | 'voice' | 'sticker' | 'doodle' | 'note';
@@ -67,7 +69,8 @@ export interface DocMap {
     re?: string;
   };
   react: { on: string; e: string };
-  seen: { upTo: number };
+  /** One page each. `upTo`: read until here, by the time of the message. `got`: has arrived on their phone until here. */
+  seen: { upTo: number; got?: number };
 
   /** What I stuck on their home screen (the widget "A note for you"). id: pinned:<uid>, so the newest covers the old one. */
   pinned: { ink?: Drawing; text?: string; tone: CardName };
