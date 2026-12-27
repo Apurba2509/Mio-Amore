@@ -12,7 +12,7 @@ import {
   type Auth, createUserWithEmailAndPassword, deleteUser, onAuthStateChanged, sendPasswordResetEmail, signInWithEmailAndPassword, signOut as authSignOut, updatePassword, type User,
 } from 'firebase/auth';
 import {
-  Bytes, collection, deleteDoc, disableNetwork, doc, type DocumentData, type Firestore, enableNetwork, getDoc, getDocs, limit, onSnapshot, query, serverTimestamp, setDoc, updateDoc, writeBatch,
+  Bytes, collection, deleteDoc, disableNetwork, doc, type DocumentData, type DocumentReference, enableNetwork, type Firestore, getDoc, getDocs, limit, onSnapshot, query, runTransaction, serverTimestamp, setDoc, updateDoc, writeBatch,
 } from 'firebase/firestore';
 
 
@@ -23,7 +23,7 @@ import {
 } from './crypto';
 import type { Gifts } from './gifts';
 import type { Live } from './live';
-import type { Look } from './look';
+import type { Look, Pic } from './look';
 import type { Store } from './store';
 import type { AnyDoc, Day, Uid } from './types';
 
@@ -77,6 +77,7 @@ export interface SignUp {
   email: string;
   password: string;
   look: Look;
+  face?: Pic;
   birthday?: Day;
   /** No email and no password: it lives on this phone only, until keep(). */
   here?: boolean;
@@ -127,7 +128,14 @@ export async function steady<T>(read: () => Promise<T>, tries = 4): Promise<T> {
   }
 }
 
+/** Asks the server itself. `getDoc` borrows what a listener believes if there is one, and a listener can be wrong for a while. */
+const straight = (fs: Firestore, ref: DocumentReference) => runTransaction(fs, (tx) => tx.get(ref), { maxAttempts: 1 });
+
 const ACCOUNT = 'account';
+/** What belongs to the phone and not to the person. Everything else is forgotten when they go. The widgets are taken down by features/forget.ts, which has to know what hangs. */
+const OF_THE_PHONE = /^(prefs$|wall:|widget:)/;
+/** What only makes sense with the two of you. After parting nobody keeps half a game. */
+const OURS = new Set<AnyDoc['k']>(['home', 'gift', 'game', 'move']);
 const isWrong = (e: unknown) => trouble(e).what === 'wrong-login';
 
 export interface SessionDeps {
@@ -263,7 +271,7 @@ export class Session {
     this.account = { uid, email: here ? '' : email, local: here ? 1 : undefined, priv: toHex(pair.priv), keys: [] };
     await this.save({});
     await this.enter();
-    store.put('person', { name: input.name.trim(), look: input.look, birthday: input.birthday }, { id: `person:${uid}` });
+    store.put('person', { name: input.name.trim(), look: input.look, face: input.face, birthday: input.birthday }, { id: `person:${uid}` });
     if (!here) {
       this.connect();
       await this.freshCode().catch(() => {}); // made again on the pairing screen if offline
@@ -302,7 +310,7 @@ export class Session {
     if (!cloud) throw new Trouble('no-cloud');
     if (password.length < 8) throw new Trouble('weak-password');
     try {
-      const keys = await passwordKeys(email, password, onProgress);
+      const keys = await passwordKeys(email, password, onProgress, this.d.aes.scrypt);
       let user: User;
       try {
         user = (await createUserWithEmailAndPassword(cloud.auth, email, keys.login)).user;
@@ -341,7 +349,7 @@ export class Session {
     if (!cloud) throw new Trouble('no-cloud');
     const email = emailIn.trim();
     try {
-      const keys = await passwordKeys(email, password, onProgress);
+      const keys = await passwordKeys(email, password, onProgress, this.d.aes.scrypt);
       let user: User;
       let reset = false;
       try {
@@ -392,11 +400,14 @@ export class Session {
   }
 
   async signOut() {
+    await this.d.live.goodbye();
     this.disconnect();
     if (this.d.cloud && !this.account?.local) await authSignOut(this.d.cloud.auth).catch(() => {});
     await this.d.store.wipe();
     await this.d.secrets.remove(ACCOUNT);
-    for (const k of this.d.kv.keys?.() ?? []) if (k.startsWith('cursor:') || k === 'code' || k === 'handoff' || k === 'blob-queue' || /^(live|outbox|posted|page):/.test(k)) this.d.kv.remove(k);
+    await this.d.blobs.wipe().catch(() => {});
+    for (const k of this.d.kv.keys?.() ?? []) if (!OF_THE_PHONE.test(k)) this.d.kv.remove(k);
+    this.d.live.forget();
     this.account = undefined;
     this.state = { status: 'out', local: !this.d.cloud, demo: false };
     this.set({});
@@ -419,10 +430,23 @@ export class Session {
     blobs.connect(cloud.fs, a.uid, this.routes(mine));
     if (a.couple) this.openCouple();
 
-    // The one place that says which couple I am in.
+    this.watchMe();
+  }
+
+  /**
+   * The one place that says which couple I am in. A listener hears it at once. But the moment two
+   * people become one is too good to hang on a single message that can get lost: as long as the
+   * seat next to me is empty, this also asks now and then, in a way that does not go through any
+   * listener.
+   */
+  private watchMe() {
+    const { cloud } = this.d;
+    const uid = this.account?.uid;
+    if (!cloud || !uid) return;
+    const ref = doc(cloud.fs, 'members', uid);
     this.stops.push(
       onSnapshot(
-        doc(cloud.fs, 'members', a.uid),
+        ref,
         { includeMetadataChanges: true },
         (snap) => {
           // Only believe the server. This phone hears its own writes first, and
@@ -430,11 +454,30 @@ export class Session {
           if (snap.metadata.hasPendingWrites || snap.metadata.fromCache) return;
           const id = snap.exists() ? (snap.data().couple as string) : undefined;
           if (id && id !== this.account?.couple?.id) void this.becomeCouple(id).catch(() => {});
-          else if (!id && this.account?.couple) void this.part().catch(() => {});
+          // Parting throws a lot away, so one voice saying it is not enough.
+          else if (!id && this.account?.couple && !this.ending) {
+            straight(cloud.fs, ref).then((sure) => (sure.exists() || !this.account?.couple ? undefined : this.part())).catch(() => {});
+          }
         },
         () => {},
       ),
     );
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let over = false;
+    const ask = (times: number) => {
+      if (over || this.account?.couple) return;
+      timer = setTimeout(async () => {
+        if (over || this.account?.couple) return;
+        const id = await straight(cloud.fs, ref).then((snap) => snap.data()?.couple as string | undefined, () => undefined);
+        if (id && !over) await this.becomeCouple(id).catch(() => {});
+        ask(times + 1);
+      }, times < 2 ? 4000 * (times + 1) : times < 40 ? 15_000 : 60_000);
+    };
+    ask(0);
+    this.stops.push(() => {
+      over = true;
+      clearTimeout(timer);
+    });
   }
 
   /** After a long sleep a connection can be dead without knowing it. Opens a new one; nothing is read twice. */
@@ -497,7 +540,7 @@ export class Session {
       onSnapshot(doc(cloud.fs, 'couples', c.id), (snap) => {
         if (!snap.exists()) return;
         const data = snap.data();
-        if (data.ended) return void this.part();
+        if (data.ended) return void (this.ending || this.part());
         void this.checkKeys(data);
       }, () => {}),
       onSnapshot(doc(cloud.fs, 'couples', c.id, 'handoff', a.uid), (snap) => {
@@ -573,7 +616,7 @@ export class Session {
       const mine = kv.get('code');
       if (mine) batch.delete(doc(cloud.fs, 'codes', mine));
       await batch.commit();
-      await this.becomeCouple(id);
+      await this.becomeCouple(id, true);
     } catch (e) {
       const t = trouble(e);
       throw (e as { code?: string })?.code === 'permission-denied' ? new Trouble('already-paired') : t;
@@ -581,12 +624,15 @@ export class Session {
   }
 
   private joining?: string;
-  private async becomeCouple(id: string) {
+  /** `joined`: it was this phone that entered the code. */
+  private async becomeCouple(id: string, joined = false) {
     const { cloud, store, kv, blobs } = this.d;
     if (!cloud || !this.account || this.account.couple?.id === id || this.joining === id) return;
     this.joining = id;
     try {
-      const snap = await steady(() => getDoc(doc(cloud.fs, 'couples', id)), 6);
+      const page = doc(cloud.fs, 'couples', id);
+      const heard = await steady(() => getDoc(page), 6);
+      const snap = heard.exists() ? heard : await steady(() => straight(cloud.fs, page));
       if (!snap.exists()) return;
       const data = snap.data();
       if (data.ended) return void this.sweep(id, data.members as Uid[]).catch(() => {});
@@ -598,10 +644,12 @@ export class Session {
       await this.save({ couple: { id, them, pub: toHex(pub), at }, keys: [key] });
       kv.remove('code');
       this.set({ couple: { id, them, at }, code: undefined });
-      // Everything I made while waiting is now ours.
-      store.markDirty((d) => !d.me);
+      // Everything I made while waiting is now ours. But a new phone of somebody who was paired
+      // long ago has not waited: what it knows is from before, and our space has newer pages.
+      const fresh = joined || waiting;
+      if (fresh) store.markDirty((d) => !d.me);
       this.openCouple();
-      blobs.resend(photosIn(store.everything()));
+      if (fresh) blobs.resend(photosIn(store.everything()));
       // Also when it happened while this phone was switched off and waiting. But on
       // a new phone of somebody who was paired long ago, this is just coming home.
       if (waiting || Date.now() - at < 10 * 60_000) this.pairedSubs.forEach((f) => f());
@@ -674,19 +722,26 @@ export class Session {
   /* ------------------------------------------------------------- parting */
 
   /** End the couple for both. The shared space is emptied. */
-  async leave() {
+  async leave(how: 'left' | 'erased' = 'left') {
     const { cloud } = this.d;
     const c = this.account?.couple;
     if (!cloud || !c) return;
+    this.ending = true;
     try {
       await updateDoc(doc(cloud.fs, 'couples', c.id), { ended: true });
       this.closeCouple();
       await this.sweep(c.id, [c.them, this.account!.uid]);
+      await this.part(how);
     } catch (e) {
+      // If it had begun already, this phone hears so now, and finishes it by itself.
+      if (this.account?.couple) this.openCouple();
       throw trouble(e);
+    } finally {
+      this.ending = false;
     }
-    await this.part();
   }
+  /** I am clearing up. My own listeners must not begin to do the same. */
+  private ending = false;
 
   /**
    * Empty a couple that has ended. Safe to run twice, and from either phone, so
@@ -696,7 +751,8 @@ export class Session {
   private async sweep(id: string, members: Uid[]) {
     const { fs } = this.d.cloud!;
     try {
-      await this.beforeSweep?.(id).catch(() => {});
+      // Nobody else may take down a window whose couple is gone. So this comes first, and it has to work.
+      await this.takeDown?.(id);
       // Surprises cannot be listed, not even by us, but we know what we were waiting for.
       for (const g of this.d.store.list('gift')) await deleteDoc(doc(fs, `couples/${id}/surprises/${g.d.of}`)).catch(() => {});
       for (const sub of ['docs', 'blobs', 'live', 'handoff']) await this.empty(`couples/${id}/${sub}`);
@@ -711,8 +767,8 @@ export class Session {
     }
   }
 
-  /** Lets the Piazza take down the couple's public profile first. */
-  beforeSweep?: (couple: string) => Promise<void>;
+  /** Takes down what is public: what I have said in other people's windows, and the window of this couple. */
+  takeDown?: (couple?: string) => Promise<void>;
 
   private async empty(path: string) {
     const { fs } = this.d.cloud!;
@@ -725,8 +781,11 @@ export class Session {
     }
   }
 
-  /** Back to solo. I keep what I wrote; what they wrote leaves my phone. */
-  private async part() {
+  /**
+   * Back to solo. I keep what I wrote; what they wrote leaves my phone. `left`: it was me who
+   * ended it. `erased`: I erase my account, so nothing begins anew.
+   */
+  private async part(how?: 'left' | 'erased') {
     const { store, kv } = this.d;
     const a = this.account;
     if (!a?.couple) return;
@@ -737,7 +796,15 @@ export class Session {
     kv.remove(`cursor:couples/${id}/docs`);
     await this.save({ couple: undefined, keys: [] });
     this.set({ couple: undefined, sync: undefined, handoffAsked: false, handoffLater: false, handoffWaiting: false });
-    store.everything().filter((d) => d.by === them || d.k === 'home' || d.k === 'gift').forEach((d) => store.drop(d.id));
+    const theirs = store.everything().filter((d) => d.by === them || OURS.has(d.k));
+    theirs.forEach((d) => store.drop(d.id));
+    // Not only the words: their photos and their voice leave my phone as well.
+    const still = new Set(photosIn(store.everything()));
+    void this.d.blobs.forget(photosIn(theirs).filter((id) => !still.has(id)));
+    this.d.live.forget();
+    if (how === 'erased') return;
+    // They have emptied what we shared. What I said in other people's windows only I can take back.
+    if (!how) void this.takeDown?.().catch(() => {});
     // What is left is only mine, so it goes back to being backed up as mine.
     store.markDirty((d) => !d.me && d.by === a.uid);
     this.connect();
@@ -752,9 +819,9 @@ export class Session {
     if (!cloud || !a || a.local) throw new Trouble('no-cloud');
     if (next.length < 8) throw new Trouble('weak-password');
     try {
-      const old = await passwordKeys(a.email, current);
+      const old = await passwordKeys(a.email, current, undefined, this.d.aes.scrypt);
       const { user } = await signInWithEmailAndPassword(cloud.auth, a.email, old.login);
-      const keys = await passwordKeys(a.email, next);
+      const keys = await passwordKeys(a.email, next, undefined, this.d.aes.scrypt);
       await this.writeVault(a.uid, this.priv, keyPairFrom(this.priv).pub, keys.vault);
       await updatePassword(user, keys.login);
     } catch (e) {
@@ -769,9 +836,18 @@ export class Session {
     if (!a) return;
     if (cloud && !a.local) {
       try {
-        const keys = await passwordKeys(a.email, password);
+        const keys = await passwordKeys(a.email, password, undefined, this.d.aes.scrypt);
         const { user } = await signInWithEmailAndPassword(cloud.auth, a.email, keys.login);
-        if (a.couple) await this.leave();
+        if (a.couple) await this.leave('erased');
+        else {
+          // An ending that was interrupted is finished first. When I am gone nobody could.
+          const us = (await steady(() => getDoc(doc(cloud.fs, 'members', a.uid)))).data()?.couple as string | undefined;
+          const page = us ? (await steady(() => getDoc(doc(cloud.fs, 'couples', us)))).data() : undefined;
+          if (us && page) await this.sweep(us, page.members as Uid[]);
+          else await this.takeDown?.();
+        }
+        // Nothing may still be on its way up while everything is taken down.
+        this.disconnect();
         const code = this.d.kv.get('code');
         if (code) await deleteDoc(doc(cloud.fs, 'codes', code)).catch(() => {});
         await this.empty(`users/${a.uid}/docs`);

@@ -1,7 +1,8 @@
 /** Where you write. A strip of paper at the bottom: words, a voice, or something out of the drawer. */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
+import { KeyboardController } from 'react-native-keyboard-controller';
 import Animated, { FadeIn, FadeOut, interpolate, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withSpring, withTiming, ZoomIn, ZoomOut } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
@@ -10,6 +11,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { kv, live, type Someone } from '@/data';
 import { buzz, feel } from '@/feel';
 import { mmss } from '@/lib/peaks';
+import { type Give, type Input, PlainField } from '@/paper/forms';
 import { Fibre, Ink, Stitched, Thread, usePaper } from '@/paper/kit';
 import { slip } from '@/paper/Over';
 import { SPRING, TYPE } from '@/theme';
@@ -37,19 +39,27 @@ const Mic = ({ color }: { color: string }) => (
   </Svg>
 );
 
-export function Composer({ them, me, re, onRe, onHeight }: { them: Someone; me: Someone; re?: Msg; onRe: (m?: Msg) => void; onHeight: (h: number) => void }) {
+export function Composer({ them, me, re, pen, onRe, onHeight }: { them: Someone; me: Someone; re?: Msg; /** Every new number puts the pen into your hand. */ pen: number; onRe: (m?: Msg) => void; onHeight: (h: number) => void }) {
   const t = usePaper();
   const inset = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const [text, setText] = useState(() => kv.get(DRAFT) ?? '');
-  const input = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const input = useRef<Input>(null);
   const has = !!text.trim();
   const told = useRef(0);
   const c = t.night ? '#F08A98' : t.cherry;
 
   useEffect(() => {
-    if (re) input.current?.focus();
-  }, [re]);
+    if (re || pen) input.current?.focus();
+    if (!pen) return;
+    // Out of the notification shade Android hears only half of it: the cursor is there, the keyboard is not.
+    const f = setTimeout(() => {
+      if (KeyboardController.isVisible() || !input.current?.isFocused()) return;
+      input.current.blur();
+      input.current.focus();
+    }, 550);
+    return () => clearTimeout(f);
+  }, [pen, re]);
   const write = (v: string) => {
     setText(v);
     if (v) kv.set(DRAFT, v);
@@ -60,13 +70,14 @@ export function Composer({ them, me, re, onRe, onHeight }: { them: Someone; me: 
       live.set({ typing: told.current }, true);
     }
   };
-  const send = () => {
-    if (!has) return;
-    say({ t: 'text', text: text.trim() }, { re: re?.id });
+  const give = useRef<Give>(null);
+  const send = () => give.current?.((x) => {
+    if (!x.trim()) return;
     told.current = 0;
     write('');
     onRe(undefined);
-  };
+    return () => say({ t: 'text', text: x.trim() }, { re: re?.id });
+  });
 
   /* ---------------------------------------------------------- the voice */
   const rec = useRecorder();
@@ -195,8 +206,9 @@ export function Composer({ them, me, re, onRe, onHeight }: { them: Someone; me: 
               </Svg>
             </Pressable>
             <View style={s.field}>
-              <TextInput
+              <PlainField
                 ref={input}
+                give={give}
                 value={text}
                 onChangeText={write}
                 placeholder={`to ${them.name}`}
@@ -221,7 +233,7 @@ export function Composer({ them, me, re, onRe, onHeight }: { them: Someone; me: 
           </>
         )}
         {has && !rec.on ? (
-          <Animated.View key="send" entering={ZoomIn.springify().damping(13).stiffness(260)} exiting={ZoomOut.duration(90)}>
+          <Animated.View key="send" entering={ZoomIn.springify().mass(0.6).damping(13).stiffness(260)} exiting={ZoomOut.duration(90)}>
             <Pressable accessibilityRole="button" accessibilityLabel="Send" hitSlop={8} onPress={send} onPressIn={() => buzz('light')} style={({ pressed }) => [s.go, pressed && s.pressed]}>
               <Plane color={c} />
             </Pressable>

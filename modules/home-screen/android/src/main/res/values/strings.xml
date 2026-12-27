@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="wall_days">Days together</string>
+  <string name="wall_days_about">The bay, the two of you, and how long already.</string>
+  <string name="wall_note">A note for you</string>
+  <string name="wall_note_about">What your person wrote or drew for your home screen.</string>
+  <string name="wall_game">Your game</string>
+  <string name="wall_game_about">The board as it lies there, and whose turn it is.</string>
+  <string name="wall_stamp">How they are</string>
+  <string name="wall_stamp_about">A stamp with their mood, and their own words.</string>
+  <string name="wall_ticket">Countdown</string>
+  <string name="wall_ticket_about">A ticket to the next date.</string>
+  <string name="wall_print">Photos</string>
+  <string name="wall_print_about">The newest prints from your album.</string>
+  <string name="wall_open">Open Mio Amore once</string>
+</resources>

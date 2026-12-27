@@ -9,18 +9,19 @@ import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useDerivedValue, useSharedValue, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Line } from 'react-native-svg';
+import Svg, { Circle, Line } from 'react-native-svg';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { live, store, useLive, useMe, useSession, useThem } from '@/data';
 import { feel } from '@/feel';
-import { Pom } from '@/games/boards/Four';
+import { Wool } from '@/games/boards/Four';
 import { burst } from '@/paper/Burst';
 import { Arrow } from '@/paper/Calendar';
-import { Fibre, Ink, usePaper } from '@/paper/kit';
+import { Fibre, Ink, Stitched, usePaper } from '@/paper/kit';
 import { woolFor } from '@/games/colours';
 
 const SIZE = 104;
+const RINGS = { w: SIZE * 1.72, h: SIZE + 8 };
 /** Often enough to follow, seldom enough for the free plan of any server. */
 const EVERY = 230;
 
@@ -138,8 +139,16 @@ export default function Touch() {
   const my = useAnimatedStyle(() => ({ opacity: withTiming(mine.get().on ? 1 : 0, { duration: 160 }), transform: [{ translateX: mine.get().x - SIZE / 2 }, { translateY: mine.get().y - SIZE / 2 }, { scale: beat.get() }] }));
   const its = useAnimatedStyle(() => ({ opacity: there.get(), transform: [{ translateX: other.get().x - SIZE / 2 }, { translateY: other.get().y - SIZE / 2 }, { scale: beat.get() * (0.7 + 0.3 * there.get()) }] }));
 
+  // While nobody touches it: two stitched rings that breathe, one for each of you.
+  const breath = useSharedValue(0);
+  useEffect(() => {
+    breath.set(withRepeat(withTiming(1, { duration: 2400 }), -1, true));
+  }, [breath]);
+  const rings = useAnimatedStyle(() => ({ opacity: withTiming(mine.get().on || there.get() > 0.5 ? 0 : 1, { duration: 260 }), transform: [{ scale: 0.96 + 0.07 * breath.get() }] }));
+  const [asked, setAsked] = useState(false);
+
   if (status === 'out') return <Redirect href="/" />;
-  const say = close ? (secs > 2 ? `${secs} seconds` : 'There you are') : down ? (tip || demo ? 'Closer' : `${them.name} has no finger on the glass`) : online || demo ? 'Put a finger on the glass' : `Ask ${them.name} to open this too`;
+  const say = close ? (secs > 2 ? `${secs} seconds` : 'There you are') : down ? (tip || demo ? 'Closer' : `${them.name} is not at the glass yet`) : tip ? `${them.name} is touching the glass` : online || demo ? 'Put a finger on the glass' : `Ask ${them.name} to open this too`;
   return (
     <View style={[s.fill, { backgroundColor: t.ground }]}>
       <StatusBar style={t.night ? 'light' : 'dark'} animated />
@@ -147,13 +156,20 @@ export default function Touch() {
       <Svg width={width} height={height} style={s.none as never}>
         {[0.25, 0.5, 0.75].map((u) => <Line key={u} x1={0} x2={width} y1={height * u} y2={height * u} stroke={t.line} strokeWidth={1.2} strokeDasharray="6 8" />)}
       </Svg>
+      <Animated.View style={[s.rings, { left: width / 2 - RINGS.w / 2, top: height * 0.44 - RINGS.h / 2 }, rings]}>
+        <Svg width={RINGS.w} height={RINGS.h}>
+          {([[SIZE / 2 + 4, a], [RINGS.w - SIZE / 2 - 4, b]] as const).map(([cx, c]) => (
+            <Circle key={cx} cx={cx} cy={RINGS.h / 2} r={SIZE / 2} stroke={c} strokeOpacity={0.75} strokeWidth={3} strokeDasharray="8 6" strokeLinecap="round" fill="none" />
+          ))}
+        </Svg>
+      </Animated.View>
       <GestureDetector gesture={pan}>
         <View style={StyleSheet.absoluteFill} accessible accessibilityLabel={`Touch ${them.name}’s finger`} accessibilityHint="Rest a finger here">
           <Animated.View style={[s.ball, its]}>
-            <Pom size={SIZE} color={b} id="theirs" />
+            <Wool size={SIZE} color={b} id="theirs" />
           </Animated.View>
           <Animated.View style={[s.ball, my]}>
-            <Pom size={SIZE} color={a} id="mine" />
+            <Wool size={SIZE} color={a} id="mine" />
           </Animated.View>
         </View>
       </GestureDetector>
@@ -164,6 +180,19 @@ export default function Touch() {
         <Ink kind="h1" center>
           {say}
         </Ink>
+        {!online && !tip && !demo && them.here ? (
+          <Stitched
+            title={asked ? 'Asked' : `Ask ${them.name}`}
+            color={asked ? t.faint : undefined}
+            style={s.ask}
+            onPress={() => {
+              if (asked) return;
+              setAsked(true);
+              feel.send();
+              store.put('msg', { t: 'text', text: 'touch the glass with me? it is under Together, Fingertips' });
+            }}
+          />
+        ) : null}
       </View>
     </View>
   );
@@ -174,5 +203,7 @@ const s = StyleSheet.create({
   none: { position: 'absolute', pointerEvents: 'none' },
   ball: { position: 'absolute', left: 0, top: 0, pointerEvents: 'none' },
   top: { position: 'absolute', left: 16 },
-  say: { position: 'absolute', left: 24, right: 24, pointerEvents: 'none' },
+  rings: { position: 'absolute', pointerEvents: 'none' },
+  ask: { alignSelf: 'center', marginTop: 10 },
+  say: { position: 'absolute', left: 24, right: 24, pointerEvents: 'box-none' },
 });

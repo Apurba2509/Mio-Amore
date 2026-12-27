@@ -120,8 +120,9 @@ export function Stitched({ title, onPress, color, style }: { title: string; onPr
   const c = color ?? t.cherry;
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={title} onPress={onPress} onPressIn={() => buzz('tick')} hitSlop={12} style={({ pressed }) => [s.hug, pressed && s.dim, style]}>
-      <View onLayout={(e) => setW(e.nativeEvent.layout.width)}>
-        <Ink kind="bold" color={t.night && !color ? '#F08A98' : c}>
+      {/* As wide as the words, not as the old seam: other words may be shorter. */}
+      <View style={s.hug} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
+        <Ink kind="bold" center color={t.night && !color ? '#F08A98' : c}>
           {title}
         </Ink>
       </View>
@@ -288,7 +289,8 @@ export function Tape({ width = 84, tilt = -4, style, tone = 'butter' }: { width?
 }
 
 export interface PrintProps {
-  source: number | { uri: string };
+  /** Without one it is an empty print, and develops as soon as there is something to see. */
+  source?: number | { uri: string };
   caption?: string;
   width: number;
   tilt?: number;

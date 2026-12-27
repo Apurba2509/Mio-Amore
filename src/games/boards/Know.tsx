@@ -1,7 +1,7 @@
 /** Seven questions, each asked twice: what about you, and what about them? */
 import { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Animated, { FadeInRight } from 'react-native-reanimated';
+import Animated, { FadeInRight, FadeOutLeft } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 
 import { EITHER } from '@/content/games';
@@ -20,7 +20,7 @@ function Tag({ title, on, tone, tilt, onPress }: { title: string; on: boolean; t
         <View style={s.under}>
           <Fibre card strength={0.8} />
         </View>
-        <Ink kind="h3" center color={t[tone].ink}>
+        <Ink kind="h2" center color={t[tone].ink}>
           {title}
         </Ink>
       </Press>
@@ -55,7 +55,7 @@ export function KnowBoard({ p }: { p: Playing }) {
         <Ink kind="label" faint center>
           {i + 1} of {KNOW}
         </Ink>
-        <Animated.View key={`${i}${about}`} entering={FadeInRight.duration(260)} style={s.ask}>
+        <Animated.View key={`${i}${about}`} entering={FadeInRight.duration(240)} exiting={FadeOutLeft.duration(170)} style={s.ask}>
           <Portrait cast={{ ...(about === 'me' ? me : them).look, eyes: about === 'me' ? 'happy' : 'side', mouth: 'w', blush: 1 }} size={120} />
           <Ink kind="h1" center>
             {about === 'me' ? 'What about you?' : `And ${them.name}?`}
@@ -110,9 +110,10 @@ function Row({ who, said, ok }: { who: string; said: string; ok: boolean }) {
 const s = StyleSheet.create({
   all: { gap: 12, paddingTop: 6 },
   ask: { alignItems: 'center', gap: 14 },
-  two: { flexDirection: 'row', gap: 16 },
+  // As wide as the page: these two are what the whole screen is about.
+  two: { flexDirection: 'row', gap: 16, alignSelf: 'stretch', paddingTop: 4 },
   half: { flex: 1 },
-  tag: { minHeight: 92, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, borderRadius: 3 },
+  tag: { minHeight: 168, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, borderRadius: 3 },
   under: { ...StyleSheet.absoluteFill, overflow: 'hidden', pointerEvents: 'none' },
   wait: { paddingVertical: 60, paddingHorizontal: 20 },
   line: { borderBottomWidth: 1, paddingVertical: 8, gap: 2 },

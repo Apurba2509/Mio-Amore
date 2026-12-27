@@ -13,6 +13,9 @@ const PICTURES: Record<string, number> = {
   'square-lamps': require('#/assets/demo/lamps.jpg'),
   'square-moon': require('#/assets/demo/moon.jpg'),
   'square-dawn': require('#/assets/demo/dawn.jpg'),
+  'square-cart': require('#/assets/demo/cart.jpg'),
+  'square-light': require('#/assets/demo/light.jpg'),
+  'square-balloon': require('#/assets/demo/balloon.jpg'),
   'square-evening': require('#/assets/demo/evening.jpg'),
   'square-film': require('#/assets/demo/evening.mp4'),
 };
@@ -44,6 +47,9 @@ export function openSquare() {
     { id: 'sq-3', couple: DEMO.couple, by: DEMO.me, who: 'You', t: 'photo', media: [pic('demo-photo-1', 900, 900)], text: 'the wheel stopped for twenty minutes. nobody complained.', at: now - 26 * HOUR },
     { id: 'sq-4', couple: 'nino', by: 'sol', who: 'Sol', t: 'photo', media: [pic('square-lamps', 840, 640), pic('square-moon', 680, 590)], text: 'stayed in until the lamps came on. then a bit longer.', at: now - 30 * HOUR },
     { id: 'sq-5', couple: 'rosa', by: 'teo', who: 'Teo', t: 'photo', media: [pic('square-dawn', 840, 900)], text: 'up at six for the light. it was us and one cat.', at: now - 52 * HOUR },
+    { id: 'sq-6', couple: 'mia', by: 'mia', who: 'Mia', t: 'photo', media: [pic('square-cart', 900, 657)], text: 'he says the cat runs the place. i believe him.', at: now - 74 * HOUR },
+    { id: 'sq-7', couple: 'rosa', by: 'rosa', who: 'Rosa', t: 'photo', media: [pic('square-light', 760, 969)], text: 'every evening at seven. we set our clocks by it.', at: now - 99 * HOUR },
+    { id: 'sq-8', couple: 'mia', by: 'luca', who: 'Luca', t: 'photo', media: [pic('square-balloon', 760, 1164)], text: 'it was supposed to come down here. it had other ideas.', at: now - 147 * HOUR },
   ];
   const follows = new Map<string, Following>([['mia', 'yes'], ['rosa', 'yes']]);
   let guests: { couple: string; ok: boolean }[] = [{ couple: 'mia', ok: true }, { couple: 'nino', ok: false }];

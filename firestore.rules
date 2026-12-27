@@ -22,6 +22,8 @@ service cloud.firestore {
         && membership() == couple;
     }
     function text(v, max) { return v is string && v.size() <= max; }
+    // Both phones may clear up at once. Deleting what is not there any more is no harm.
+    function gone() { return resource == null; }
 
     /* ------------------------------------------------------- my account */
 
@@ -200,7 +202,8 @@ service cloud.firestore {
         match /loves/{uid} {
           allow read: if canSee(couple);
           allow create: if canSee(couple) && uid == me()
-            && request.resource.data.keys().hasOnly(['c', 'at']) && request.resource.data.c == membership();
+            && request.resource.data.keys().hasOnly(['by', 'c', 'at']) && request.resource.data.c == membership()
+            && request.resource.data.get('by', uid) == uid;
           allow delete: if signedIn() && (uid == me() || isMember(couple));
         }
         match /comments/{id} {
@@ -211,7 +214,7 @@ service cloud.firestore {
             && text(request.resource.data.who, 40)
             && text(request.resource.data.text, 300) && request.resource.data.text.size() > 0
             && request.resource.data.at == request.time;
-          allow delete: if signedIn() && (resource.data.by == me() || isMember(couple));
+          allow delete: if signedIn() && (gone() || resource.data.by == me() || isMember(couple));
         }
       }
 
@@ -223,7 +226,8 @@ service cloud.firestore {
 
       // Little notes about what happened. Written by the couple who did it.
       match /activity/{id} {
-        allow read, delete: if isMember(couple);
+        allow read: if isMember(couple);
+        allow delete: if signedIn() && (gone() || resource.data.by == me() || isMember(couple));
         allow create: if signedIn()
           && request.resource.data.keys().hasOnly(['k', 'from', 'by', 'who', 'looks', 'post', 'text', 'at'])
           && request.resource.data.by == me() && request.resource.data.from == membership()
@@ -238,6 +242,11 @@ service cloud.firestore {
       }
     }
 
+    // What I have said in other people's windows, wherever that is. So that I can find it and take it back.
+    match /{path=**}/comments/{id} { allow list: if signedIn() && resource.data.by == me(); }
+    match /{path=**}/loves/{id} { allow list: if signedIn() && resource.data.by == me(); }
+    match /{path=**}/activity/{id} { allow list: if signedIn() && resource.data.by == me(); }
+
     match /follows/{id} {
       allow read: if signedIn() && (membership() == resource.data.from || membership() == resource.data.to);
       allow create: if isMember(request.resource.data.from)
@@ -249,7 +258,7 @@ service cloud.firestore {
         && !exists(/databases/$(db)/documents/profiles/$(request.resource.data.to)/blocked/$(request.resource.data.from));
       allow update: if isMember(resource.data.to)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ok']) && request.resource.data.ok == true;
-      allow delete: if signedIn() && (membership() == resource.data.from || membership() == resource.data.to);
+      allow delete: if signedIn() && (gone() || membership() == resource.data.from || membership() == resource.data.to);
     }
 
     // Reports go in and are only read by whoever runs the app, in the console.

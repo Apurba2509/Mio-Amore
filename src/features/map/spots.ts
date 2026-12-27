@@ -14,7 +14,11 @@ import { clock, dayOf, shortDate } from '@/lib/dates';
 const TASK = 'where-i-am';
 const UNTIL = 'sharing-until';
 
-export const until = () => Number(kv.get(UNTIL) ?? 0);
+/** I said yes to one person. If it is somebody else by now, or nobody, then I have not said yes. */
+export const until = () => {
+  const [to, whom] = (kv.get(UNTIL) ?? '').split('|');
+  return whom && whom === session.state.couple?.id ? Number(to) : 0;
+};
 export const isSharing = (now = Date.now()) => until() === -1 || until() > now;
 export const untilText = (u: number) => (u === -1 ? 'until you switch it off' : dayOf(u) === dayOf() ? `until ${clock(u)}` : `until ${shortDate(dayOf(u))}, ${clock(u)}`);
 
@@ -58,7 +62,7 @@ export const isFindable = () => Location.hasServicesEnabledAsync().catch(() => t
 /** -1: until switched off. Says what went wrong, or how far it reaches. */
 export async function shareSpot(to: number, them: string): Promise<'always' | 'open' | 'refused'> {
   if (!(await mayFind())) return 'refused';
-  kv.set(UNTIL, String(to));
+  kv.set(UNTIL, `${to}|${session.state.couple?.id ?? ''}`);
   void Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced, ...QUIETLY }).then(here).catch(() => {});
   if (Platform.OS === 'web') return 'open';
   // iPhones ask separately whether this may go on in a pocket.
@@ -88,3 +92,6 @@ export async function stopSharing() {
   live.set({ spot: undefined, sharing: undefined }, true);
   if (Platform.OS !== 'web' && (await Location.hasStartedLocationUpdatesAsync(TASK).catch(() => false))) await Location.stopLocationUpdatesAsync(TASK).catch(() => {});
 }
+
+/** For the moment somebody else, or nobody, is at the other end. */
+export const stopIfOver = () => (kv.get(UNTIL) && !isSharing() ? stopSharing() : Promise.resolve());

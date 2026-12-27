@@ -1,7 +1,7 @@
 /** The house: rooms on one floor, and the dock to walk between them. Chat opens over it, with the whole screen to itself. */
 import { router, Tabs } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 
 import { session, useMe, useSession } from '@/data';
 import { useUnread } from '@/features/chat/unread';
@@ -30,6 +30,13 @@ function Floor({ state, navigateToTab }: Rail) {
     const to = state.routes.find((x) => NAMES[x.name] === r);
     if (to) navigateToTab(to.key);
   };
+  // The chat is where everybody goes first. It gets ready while you look at the sea, so it opens
+  // at once. Only the first time after a start: after that the phone knows it by heart.
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    const f = setTimeout(() => router.prefetch('/chat'), 3200);
+    return () => clearTimeout(f);
+  }, []);
   return <Dock at={at} me={me} unread={useMemo(() => ({ chat: unread }), [unread])} onGo={go} />;
 }
 

@@ -1,5 +1,6 @@
 /** Things in the air: a keepsake thrown from the page into the bay. */
 import { Image } from 'expo-image';
+import { useIsFocused } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -15,19 +16,21 @@ export interface Flight {
   to: { x: number; y: number };
 }
 
-let send: ((f: Flight) => void) | undefined;
+/** Only the page in front catches things. Home often still lies underneath, and must not. */
+const layers: ((f: Flight) => void)[] = [];
 let nextId = 1;
 /** Throw something. It has a layer of its own, so nothing else is drawn again for it. */
-export const toss = (f: Omit<Flight, 'id'>) => send?.({ ...f, id: nextId++ });
+export const toss = (f: Omit<Flight, 'id'>) => layers.at(-1)?.({ ...f, id: nextId++ });
 
 export function FlightLayer({ onLand }: { onLand: (f: Flight) => void }) {
   const [flights, setFlights] = useState<Flight[]>([]);
+  const front = useIsFocused();
   useEffect(() => {
-    send = (f) => setFlights((all) => [...all.slice(-7), f]);
-    return () => {
-      send = undefined;
-    };
-  }, []);
+    if (!front) return;
+    const add = (f: Flight) => setFlights((all) => [...all.slice(-7), f]);
+    layers.push(add);
+    return () => void layers.splice(layers.indexOf(add), 1);
+  }, [front]);
   const land = useCallback((f: Flight) => {
     setFlights((all) => all.filter((x) => x.id !== f.id));
     onLand(f);

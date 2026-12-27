@@ -1,28 +1,51 @@
 /** What there is to play, what there is to draw, and what there is to know about each other. */
-export type GameId = 'quilt' | 'four' | 'pairs' | 'draw' | 'know';
-export const GAMES: { id: GameId; name: string; line: string }[] = [
-  { id: 'quilt', name: 'The quilt', line: 'Sew round a patch and it is yours.' },
-  { id: 'four', name: 'Pompoms', line: 'Four in a row. The oldest quarrel there is.' },
-  { id: 'draw', name: 'What is it?', line: 'One of you draws, the other one guesses.' },
-  { id: 'pairs', name: 'Faces', line: 'Find the two that pull the same face.' },
-  { id: 'know', name: 'Do you know me?', line: 'Seven questions, asked twice.' },
+export type GameId = 'gelato' | 'word' | 'quilt' | 'four' | 'pairs' | 'draw' | 'know';
+export interface Game {
+  id: GameId;
+  name: string;
+  line: string;
+  /** How it goes, in a few short sentences. `{them}` becomes the name of the other one. */
+  how: string[];
+}
+export const GAMES: Game[] = [
+  { id: 'gelato', name: 'One more scoop', line: 'Higher than the other one. Three cones each.', how: ['Tap, and the scoop falls. The straighter it lands, the calmer the pile.', 'You have three cones. Only your highest one counts.', 'The little flag shows how high {them} is.'] },
+  { id: 'draw', name: 'What is it?', line: 'One of you draws, the other one guesses.', how: ['One draws, the other one guesses. No letters and no numbers in the picture!', 'If you are both here you have 90 seconds, and two letters show up on the way.', 'If {them} is away the drawing waits. Then there is no clock.'] },
+  { id: 'word', name: 'A word for you', line: 'Hide a word for each other. Six tries.', how: ['Hide a word for {them}. {them} hides one for you.', 'Find yours in six tries. Green is the right letter in the right place, yellow belongs somewhere else, grey is not in it.', 'Whoever needs fewer tries wins.'] },
+  { id: 'quilt', name: 'The quilt', line: 'Sew round a patch and it is yours.', how: ['Take turns. Each time you sew one thread between two buttons.', 'Whoever sews the fourth side of a patch owns it, and sews once more.', 'Most patches win.'] },
+  { id: 'four', name: 'Four in a row', line: 'Drop them in the glass. The oldest quarrel there is.', how: ['Take turns. Tap a glass and your wool falls in.', 'Four of yours in a row win: across, upright or slanting.'] },
+  { id: 'pairs', name: 'Faces', line: 'Find the two that pull the same face.', how: ['Turn two cards. If the same otter pulls the same face twice, they are yours, and you go on.', 'If not, remember them well. It is {them}’s turn.', 'Most pairs win.'] },
+  { id: 'know', name: 'Do you know me?', line: 'Seven questions, asked twice.', how: ['Seven times you choose between two things: once for yourself, and once as {them} would.', 'When you both have answered you see how well you know each other.'] },
 ];
 export const gameOf = (id: string) => GAMES.find((g) => g.id === id);
 
-/** Things anybody can draw with one finger. Append only: games in progress point at them by place. */
-export const WORDS = [
-  'umbrella', 'lighthouse', 'pizza', 'cactus', 'bicycle', 'ice cream', 'snail', 'rainbow', 'teapot', 'glasses', 'kite', 'mushroom', 'penguin', 'guitar', 'candle', 'octopus', 'sandcastle', 'moon', 'ladder', 'butterfly',
-  'fish', 'train', 'volcano', 'owl', 'birthday cake', 'key', 'crab', 'tent', 'spider', 'balloon', 'elephant', 'camera', 'flower', 'pirate', 'snowman', 'shoe', 'whale', 'cloud', 'ring', 'banana',
-  'scissors', 'bed', 'hedgehog', 'rocket', 'crown', 'clock', 'cup of tea', 'dragon', 'island', 'letter', 'sock', 'bridge', 'giraffe', 'sun', 'cheese', 'anchor', 'violin', 'turtle', 'window', 'ghost',
-  'popcorn', 'pineapple', 'boat', 'bee', 'watermelon', 'mermaid', 'suitcase', 'fire', 'telephone', 'dinosaur', 'heart', 'tree', 'mango', 'elevator', 'traffic light', 'rain', 'mountain', 'kiss', 'pillow', 'noodles',
-  'peacock', 'autorickshaw', 'samosa', 'helicopter', 'toothbrush', 'swing', 'robot', 'violet', 'football', 'map', 'treasure', 'zebra', 'hammock', 'lemon', 'sleeping cat', 'handshake', 'snake', 'angel', 'lamp', 'book',
-] as const;
+/** What you can play for. The one who loses owes it, until it is paid. */
+export const STAKES = ['a back rub', 'a big breakfast', 'the last slice', 'choosing the film', 'the dishes', 'one long hug', 'coffee for a week', 'a song, sung badly', 'a hoodie for a week', 'one wish', 'carrying the bags', 'the window seat'];
+
+/** For whoever can not think of a word. Better ones only the two of you know. */
+export const HIDE = ['KISS', 'GELATO', 'PYJAMA', 'SUNDAY', 'PIZZA', 'CUDDLE', 'SORRY', 'MOON', 'SECRET', 'COFFEE', 'NOODLE', 'BLANKET', 'HONEY', 'FERRY', 'PILLOW', 'RAIN'];
+
+/** What there is to draw: always one single word. One of each sort is offered, so there is always an easy one. */
+export const WORDS = {
+  easy: [
+    'sun', 'moon', 'star', 'heart', 'house', 'tree', 'flower', 'fish', 'cat', 'dog', 'bird', 'boat', 'car', 'hat', 'cup', 'key', 'book', 'bed', 'eye', 'hand', 'egg', 'leaf', 'cloud', 'rain', 'candle',
+    'balloon', 'banana', 'apple', 'mango', 'carrot', 'cake', 'pizza', 'ring', 'sock', 'shoe', 'kite', 'ladder', 'door', 'chair', 'table', 'clock', 'bottle', 'spoon', 'fork', 'glasses', 'umbrella', 'ghost', 'snake', 'spider', 'snowman',
+  ],
+  medium: [
+    'bicycle', 'butterfly', 'elephant', 'giraffe', 'penguin', 'octopus', 'turtle', 'whale', 'crab', 'snail', 'owl', 'duck', 'rabbit', 'lion', 'zebra', 'frog', 'dragon', 'mermaid', 'pirate', 'robot', 'rocket', 'train', 'helicopter', 'tractor', 'anchor',
+    'lighthouse', 'bridge', 'castle', 'tent', 'island', 'mountain', 'volcano', 'waterfall', 'rainbow', 'campfire', 'guitar', 'drum', 'violin', 'camera', 'telephone', 'television', 'teapot', 'toothbrush', 'scissors', 'crown', 'treasure', 'pillow', 'suitcase', 'pineapple', 'watermelon',
+    'mushroom', 'cactus', 'popcorn', 'samosa', 'noodles', 'swing', 'football', 'sandcastle', 'hammock', 'letter',
+  ],
+  tricky: [
+    'peacock', 'autorickshaw', 'hedgehog', 'dinosaur', 'unicorn', 'vampire', 'astronaut', 'wizard', 'chef', 'dentist', 'wedding', 'birthday', 'kiss', 'handshake', 'dance', 'dream', 'thunder', 'tornado', 'shadow', 'mirror', 'magnet', 'microphone', 'headphones', 'parachute', 'submarine',
+    'escalator', 'elevator', 'skeleton', 'scarecrow', 'picnic', 'cinema', 'circus', 'library', 'monsoon', 'honeymoon', 'goosebumps', 'telescope', 'compass', 'fireworks', 'jungle', 'desert', 'aquarium', 'photographer', 'hairdresser', 'traffic', 'sunrise', 'jealous', 'dizzy', 'hungry', 'cold',
+  ],
+} as const;
 
 /** This or that. Said for yourself, and guessed for the other. Append only. */
 export const EITHER: [string, string][] = [
   ['Sea', 'Mountains'], ['Sweet', 'Salty'], ['Early', 'Late'], ['Call', 'Text'], ['Tea', 'Coffee'], ['Window seat', 'Aisle seat'], ['Cook', 'Order in'], ['Plan it', 'See what happens'], ['Cat', 'Dog'], ['Film at home', 'Film at the cinema'],
   ['Dance', 'Watch others dance'], ['Rain', 'Sunshine'], ['City', 'Village'], ['Big party', 'Four friends'], ['First kiss', 'Last kiss'], ['Say sorry first', 'Wait a little'], ['Spicy', 'Mild'], ['Train', 'Plane'], ['Book', 'Series'], ['Hold hands', 'Arm around'],
-  ['Shower', 'Bath'], ['Gift you can touch', 'A day together'], ['Sing', 'Hum'], ['Left side of the bed', 'Right side'], ['Past', 'Future'], ['Tidy', 'Cosy chaos'], ['Gold', 'Silver'], ['Summer', 'Winter'], ['Talk it out', 'Sleep on it'], ['Chocolate', 'Fruit'],
-  ['Selfie', 'Somebody else takes it'], ['Drive', 'Be driven'], ['Beach at noon', 'Beach at night'], ['Karaoke', 'Quiz night'], ['Write a letter', 'Say it out loud'], ['Money', 'Time'], ['Breakfast', 'Dinner'], ['Lead', 'Follow'], ['Old song', 'New song'], ['Umbrella', 'Get wet'],
-  ['Street food', 'White tablecloth'], ['Cry at films', 'Never'], ['Pancakes', 'Eggs'], ['Museum', 'Market'], ['Tent', 'Hotel'], ['Whisper', 'Laugh loudly'], ['One big bed', 'Own blanket'], ['Know the ending', 'Never tell me'], ['Paint the walls', 'Leave them white'], ['Stay', 'Go'],
+  ['Shower', 'Bath'], ['A gift to unwrap', 'A day together'], ['Sing', 'Hum'], ['Walk on the left', 'Walk on the right'], ['Past', 'Future'], ['Tidy', 'Cosy chaos'], ['Gold', 'Silver'], ['Summer', 'Winter'], ['Talk it out', 'Wait until tomorrow'], ['Chocolate', 'Fruit'],
+  ['Selfie', 'Somebody else takes it'], ['Drive', 'Be driven'], ['Beach at noon', 'Beach at night'], ['Karaoke', 'Quiz night'], ['Write a letter', 'Say it out loud'], ['Money', 'Time'], ['Breakfast', 'Dinner'], ['Lead', 'Follow'], ['Old song', 'New song'], ['Umbrella', 'Dance in the rain'],
+  ['Street food', 'White tablecloth'], ['Cry at films', 'Never'], ['Pancakes', 'Eggs'], ['Museum', 'Market'], ['Tent', 'Hotel'], ['Whisper', 'Laugh loudly'], ['One big blanket', 'Each their own'], ['Know the ending', 'Never tell me'], ['Paint the walls', 'Leave them white'], ['Stay', 'Go'],
 ];

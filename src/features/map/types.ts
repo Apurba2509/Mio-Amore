@@ -28,4 +28,8 @@ export const boundsOf = (p: Place[]): [number, number, number, number] => {
   const pad = Math.max(0.0012, (Math.max(e - w, n - s) || 0) * 0.04);
   return [w - pad, s - pad, e + pad, n + pad];
 };
-export const lineOf = (line?: [number, number][]) => ({ type: 'Feature' as const, properties: {}, geometry: { type: 'LineString' as const, coordinates: line ?? [] } });
+/** A line without points is not a line: a phone's map refuses it, and then never takes the real one. So: a list with nothing in it. */
+export const lineOf = (line?: [number, number][]) => ({
+  type: 'FeatureCollection' as const,
+  features: line && line.length > 1 ? [{ type: 'Feature' as const, properties: {}, geometry: { type: 'LineString' as const, coordinates: line } }] : [],
+});

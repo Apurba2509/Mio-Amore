@@ -24,6 +24,10 @@ export function useCover(on: boolean) {
   }, [on]);
 }
 
+/** Something lies over the whole screen right now: the celebration, or the lock. */
+export const isCovered = () => covers > 0;
+export const useIsCovered = () => useSyncExternalStore(watch, isCovered, () => false);
+
 /** The app is open in somebody's hand, whichever screen it shows. */
 export function useOpen() {
   const [open, setOpen] = useState(AppState.currentState !== 'background');
@@ -37,7 +41,7 @@ export function useOpen() {
 /** True only while this screen is in front of a person. Everything that loops asks this first. */
 export function useAwake() {
   const focused = useIsFocused();
-  const covered = useSyncExternalStore(watch, () => covers > 0, () => false);
+  const covered = useIsCovered();
   const open = useOpen();
   return focused && open && !covered;
 }

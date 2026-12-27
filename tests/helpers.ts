@@ -53,6 +53,7 @@ export class MemFiles implements Files {
   write = async (id: string, b: Uint8Array) => void this.m.set(id, b);
   read = async (id: string) => this.m.get(id)!;
   remove = async (id: string) => void this.m.delete(id);
+  clear = async () => this.m.clear();
   uri = async (id: string) => `mem:${id}`;
 }
 
@@ -104,6 +105,14 @@ export async function signedUp(name: string, password = 'gelato for two') {
   const address = email(name);
   await p.session.boot();
   await p.session.signUp({ name, email: address, password, look: LOOK });
+  return { ...p, email: address, password, name };
+}
+
+/** Somebody who has been here before, on a new phone. */
+export async function signedIn(name: string, address: string, password = 'gelato for two') {
+  const p = phone(name);
+  await p.session.boot();
+  await p.session.signIn(address, password);
   return { ...p, email: address, password, name };
 }
 

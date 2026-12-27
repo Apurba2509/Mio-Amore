@@ -1,4 +1,5 @@
 /** A small passport of the bay: who you are, when you were born, and since when you belong together. */
+import { Image } from 'expo-image';
 import { memo, useMemo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
@@ -6,6 +7,7 @@ import Svg, { Path } from 'react-native-svg';
 import type { Someone } from '@/data';
 import { buzz } from '@/feel';
 import { longDate, shortDate } from '@/lib/dates';
+import { STUDIO } from '@/paper/Face';
 import { Fibre, Ink, Postmark, rest, usePaper } from '@/paper/kit';
 import { Portrait } from '@/paper/portrait';
 
@@ -53,11 +55,11 @@ export const Passport = memo(function Passport({ me, them, since, width, onName,
         Passport of the bay
       </Ink>
       <View style={s.row}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Your otter. Dress it" onPress={onLook} onPressIn={() => buzz('light')} style={({ pressed }) => [s.photo, { width: photo, height: photo * 1.22 }, pressed && s.dim]}>
-          <View style={[s.under, { alignItems: 'center', justifyContent: 'flex-end', backgroundColor: '#BFDADB' }]}>
-            <Portrait cast={{ ...me.look, eyes: 'dot', mouth: 'w', blush: 1 }} size={photo * 1.08} />
+        <Pressable accessibilityRole="button" accessibilityLabel="Your picture. Change it" onPress={onLook} onPressIn={() => buzz('light')} style={({ pressed }) => [s.photo, { width: photo, height: photo * 1.22 }, pressed && s.dim]}>
+          <View style={[s.under, { alignItems: 'center', justifyContent: 'flex-end', backgroundColor: STUDIO }]}>
+            {me.face ? <Image source={{ uri: me.face.big }} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} /> : <Portrait cast={{ ...me.look, eyes: 'dot', mouth: 'w', blush: 1 }} size={photo * 1.08} />}
           </View>
-          {since ? <Postmark text={shortDate(since, '2000-01-01')} size={photo * 0.5} style={{ right: -photo * 0.42, bottom: -photo * 0.08 }} /> : null}
+          {since ? <Postmark text={shortDate(since, '2000-01-01')} size={photo * 0.5} style={{ right: -photo * 0.13, bottom: -photo * 0.13 }} /> : null}
         </Pressable>
         <View style={s.lines}>
           <Line label="Name" value={me.name} onPress={onName} big />

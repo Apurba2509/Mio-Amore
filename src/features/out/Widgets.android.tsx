@@ -1,31 +1,15 @@
 /**
- * The widgets themselves are only frames. Everything in them is painted by the
- * app (paint.ts), because a widget has neither our letters nor our otters.
- * The names must match app.config.ts.
+ * Android's side of the widgets. The frames themselves are our own small native
+ * module (modules/home-screen), and everything in them is painted by paint.ts.
  */
-import { Box, Image, Text } from '@expo/ui/jetpack-compose';
-import { background, fillMaxSize, openURL } from '@expo/ui/jetpack-compose/modifiers';
-import { createWidget, widgetsDirectory } from 'expo-widgets';
+import { requireOptionalNativeModule } from 'expo';
+import { widgetsDirectory } from 'expo-widgets';
 
-import type { Hung, Shown, WidgetName } from './Widgets';
+import type { Hung, Wall, WidgetName } from './names';
 
-const Frame = (p: Shown) => {
-  'widget';
-  return p.uri ? (
-    <Image source={{ uri: p.uri }} contentScale="crop" contentDescription={p.say} modifiers={[fillMaxSize(), openURL(p.url)]} />
-  ) : (
-    <Box contentAlignment="center" modifiers={[fillMaxSize(), background('#EADBC6'), openURL('mioamore:///')]}>
-      <Text color="#6A4A44">Open the app once</Text>
-    </Box>
-  );
-};
+const phone = requireOptionalNativeModule<{ folder(): string; frames(): ReturnType<Wall['frames']>; hang(name: string, plan: string | null): Promise<void>; takeKisses(): number }>('HomeScreen');
 
-const EMPTY: Shown = { uri: '', say: '', url: '' };
-const hang = (name: WidgetName): Hung => {
-  const w = createWidget<Shown>(name, Frame, EMPTY);
-  return { show: (list) => list.length && w.updateSnapshot(list[0].props) };
-};
-
-export const WIDGETS: Record<WidgetName, Hung> | undefined = { Days: hang('Days'), Ticket: hang('Ticket'), Stamp: hang('Stamp'), Print: hang('Print') };
+export const WIDGETS: Partial<Record<WidgetName, Hung>> | undefined = undefined;
+export const wall: Wall | undefined = phone ? { folder: phone.folder(), frames: () => phone.frames(), hang: (name, plan) => phone.hang(name, plan), takeKisses: () => phone.takeKisses() } : undefined;
 /** Android writes it with one slash, which is allowed, but nobody else reads that. */
 export const place: string | undefined = widgetsDirectory?.replace(/^file:\/(?!\/)/, 'file:///');

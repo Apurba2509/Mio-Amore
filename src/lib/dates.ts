@@ -98,11 +98,26 @@ export function milestones(since: Day, today: Day, count = 3): Milestone[] {
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const WEEK = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 export const monthName = (m: number) => MONTHS[m];
+/** A month ("2026-12") as it hangs on a wall: rows of seven, beginning on Monday, with nothing where another month is. */
+export function weeksOf(month: string): (Day | undefined)[][] {
+  const [y, m] = month.split('-').map(Number);
+  const lead = (new Date(y, m - 1, 1).getDay() + 6) % 7;
+  const days = new Date(y, m, 0).getDate();
+  return Array.from({ length: Math.ceil((lead + days) / 7) }, (_, w) => Array.from({ length: 7 }, (_x, i) => {
+    const d = w * 7 + i - lead + 1;
+    return d < 1 || d > days ? undefined : `${month}-${pad(d)}`;
+  }));
+}
 export const weekday = (day: Day) => WEEK[dateOf(day).getDay()];
 export const shortDate = (day: Day, today = dayOf()) => {
   const [y, m, d] = ymd(day);
   const s = `${d} ${MONTHS[m].slice(0, 3)}`;
   return y === Number(today.slice(0, 4)) ? s : `${s} ${y}`;
+};
+/** The way one says it: the year only when it is far away. */
+export const spokenDate = (day: Day, today = dayOf()) => {
+  const [y, m, d] = ymd(day);
+  return `${d} ${MONTHS[m]}${Math.abs(daysBetween(today, day)) > 300 ? ` ${y}` : ''}`;
 };
 export const longDate = (day: Day) => {
   const [y, m, d] = ymd(day);

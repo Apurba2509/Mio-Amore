@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Lies there from the very first moment, before anything of ours has run. It is never see-through. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:tools="http://schemas.android.com/tools"
+  android:id="@android:id/background"
+  android:layout_width="match_parent"
+  android:layout_height="match_parent"
+  android:background="@drawable/wall_paper"
+  android:clipToOutline="true"
+  android:theme="@android:style/Theme.DeviceDefault"
+  tools:targetApi="31">
+
+  <ImageView
+    android:id="@+id/wall_picture"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:contentDescription="@null"
+    android:scaleType="centerCrop"
+    android:src="@drawable/wall_first" />
+</FrameLayout>

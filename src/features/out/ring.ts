@@ -11,7 +11,7 @@ import type { CardName } from '@/paper/palette';
 
 import type { Card, Channel } from './cards';
 import { postNote } from './Note';
-import { paintFace } from './paint';
+import { paintFace, paintPhoto } from './paint';
 import { type Reminder, signature } from './reminders';
 import { place } from './Widgets';
 
@@ -84,15 +84,34 @@ export function setReminders(list: Reminder[]) {
 
 /* --------------------------------------------------- from the other person */
 
-/** Their otter with the face that belongs to it, painted once and kept. */
-async function face(look: Look, which: string | undefined, tone: CardName | undefined): Promise<string | undefined> {
+/** A short name for a long text. */
+const mark = (s: string) => {
+  let h = 7;
+  for (let i = 0; i < s.length; i += 7) h = (Math.imul(h, 31) + s.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36);
+};
+
+const faces = () => (Platform.OS === 'ios' ? new Directory(Paths.cache, 'faces') : new Directory(place ?? Paths.cache.uri, 'faces'));
+
+/** Signed out: nothing rings any more, nothing lies on the lock screen, and their face is gone. */
+export async function silence() {
+  last = [];
+  await putAway();
+  for (const n of await Notifications.getAllScheduledNotificationsAsync().catch(() => [])) if (OURS.test(n.identifier)) await Notifications.cancelScheduledNotificationAsync(n.identifier).catch(() => {});
+  if (faces().exists) faces().delete();
+}
+
+/** Their otter with the face that belongs to it, or their photo. Painted once and kept. */
+async function face(look: Look, which: string | undefined, tone: CardName | undefined, photo?: string): Promise<string | undefined> {
   const f = REACT[which ?? ''] ?? FACES[which ?? ''] ?? FACES.happy;
   const square = Platform.OS === 'ios';
-  const dir = square ? new Directory(Paths.cache, 'faces') : new Directory(place ?? Paths.cache.uri, 'faces');
+  const dir = faces();
   if (!dir.exists) dir.create({ intermediates: true });
-  const file = new File(dir, `${[look.coat, look.wear, look.dye, f.eyes, f.mouth, tone ?? 'blush'].join('-')}.png`);
+  const name = photo ? `photo-${mark(photo)}` : [look.coat, look.wear, look.dye, f.eyes, f.mouth, tone ?? 'blush'].join('-');
+  const file = new File(dir, `${name}.png`);
   if (!file.exists) {
-    const bytes = await paintFace({ ...look, ...f }, square ? 360 : 252, tone ?? 'blush');
+    const size = square ? 360 : 252;
+    const bytes = await (photo ? paintPhoto(photo, size) : paintFace({ ...look, ...f }, size, tone ?? 'blush'));
     if (!bytes) return undefined;
     file.create();
     await file.write(bytes);
@@ -104,11 +123,12 @@ async function face(look: Look, which: string | undefined, tone: CardName | unde
   return copy.uri;
 }
 
-export async function ring(cards: Card[], look: Look) {
+/** `photo`: their own, if they chose one. It comes with what they write. A kiss or a mood still comes from the otter. */
+export async function ring(cards: Card[], look: Look, photo?: string) {
   if (!cards.length || !(await mayRemind())) return;
   await channels();
   for (const c of cards) {
-    const uri = c.id === 'hidden' ? undefined : await face(look, c.face, c.tone).catch(() => undefined);
+    const uri = c.id === 'hidden' ? undefined : await face(look, c.face, c.tone, c.id === 'chat' ? photo : undefined).catch(() => undefined);
     if (postNote) {
       const ok = await postNote(c, { faceUri: uri, channel: c.channel }).then(() => true, () => false);
       if (ok) continue;

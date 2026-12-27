@@ -14,7 +14,7 @@ import { Calendar } from '@/paper/Calendar';
 import { Field, LetterPaper, Pick } from '@/paper/forms';
 import { Ink, Label, Print, Stitched, usePaper } from '@/paper/kit';
 import { ask, sheet, slip } from '@/paper/Over';
-import { Portrait } from '@/paper/portrait';
+import { Face } from '@/paper/Face';
 import { Roll } from '@/paper/Roll';
 
 import { Shot } from './Spread';
@@ -36,10 +36,11 @@ function AddSheet({ picked, id }: { picked: Picked[]; id?: string }) {
   const [other, setOther] = useState(false);
   const [place, setPlace] = useState(old?.d.place?.name ?? '');
   const [kept, setKept] = useState<Kept>(old?.me ? { justMe: true, opens: store.get<'gift'>(`gift:${old.id}`)?.d.opens ?? 0, parcel: !!store.get<'gift'>(`gift:${old.id}`)?.d.wrapped } : SHARED);
-  // The photos are made ready while you are still writing. Nobody ever waits for them.
+  // The photos are made ready while you are still writing, so nobody ever waits for them.
+  // They leave the phone only when you say so: whoever picks the wrong one just closes this.
   const ready = useRef(new Map<string, Promise<Photo | undefined>>());
   useEffect(() => {
-    for (const p of more) if (!ready.current.has(p.uri)) ready.current.set(p.uri, keepPicture(p.uri, p.width, p.height).catch(() => undefined));
+    for (const p of more) if (!ready.current.has(p.uri)) ready.current.set(p.uri, keepPicture(p.uri, p.width, p.height, { ours: false }).catch(() => undefined));
   }, [more]);
 
   const save = async () => {
@@ -47,6 +48,7 @@ function AddSheet({ picked, id }: { picked: Picked[]; id?: string }) {
     feel.paper();
     sheet.close();
     const fresh = (await Promise.all(more.map((p) => ready.current.get(p.uri)))).filter((p): p is Photo => !!p);
+    blobs.resend(fresh.map((p) => p.blob));
     const where = place.trim() ? { ...old?.d.place, name: place.trim() } : undefined;
     const d = { ...old?.d, title: title.trim() || undefined, note: note.trim() || undefined, day, photos: [...(old?.d.photos ?? []), ...fresh], place: where, tape: old?.d.tape ?? Math.floor(Math.random() * 5) };
     const saved = store.put('memory', d, { id: old?.id, at: old?.at, me: kept.justMe });
@@ -60,7 +62,7 @@ function AddSheet({ picked, id }: { picked: Picked[]; id?: string }) {
   const w = Math.min(132, (Math.min(width, 560) - 60) / 2.6);
   const today = dayOf();
   return (
-    <Roll>
+    <Roll foot={<Label title={old ? (old.me && !kept.justMe ? `Show ${them.name}` : 'Save') : 'Into the album'} onPress={() => void save()} style={s.main} />}>
       <Ink kind="h1">{old ? 'This memory' : more.length ? 'Tape it down' : 'A memory without a picture'}</Ink>
       {more.length || old?.d.photos.length ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.scroll} contentContainerStyle={s.strip}>
@@ -78,7 +80,6 @@ function AddSheet({ picked, id }: { picked: Picked[]; id?: string }) {
       {other || day !== today ? <Calendar value={day} onChange={(d) => { setOther(true); setDay(d); }} until={today} /> : null}
       <Field value={place} onChangeText={setPlace} placeholder="where was it?" maxLength={60} accessibilityLabel="Place" />
       {!old || old.me ? <Secret value={kept} onChange={setKept} them={them.name} /> : null}
-      <Label title={old ? (old.me && !kept.justMe ? `Show ${them.name}` : 'Save') : 'Into the album'} onPress={() => void save()} style={s.main} />
     </Roll>
   );
 }
@@ -125,7 +126,7 @@ function ViewSheet({ id }: { id: string }) {
     <Roll>
       {photos.length ? (
         <View>
-          <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false} style={[s.scroll, { height: Math.min(w * wide, w * 1.36) + 54 }]} onScroll={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / (w + 44)))} scrollEventThrottle={32}>
+          <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false} contentContainerStyle={s.pages} style={[s.scroll, { height: Math.min(w * wide, w * 1.36) + 54 }]} onScroll={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / (w + 44)))} scrollEventThrottle={32}>
             {photos.map((p, i) => (
               <View key={p.blob} style={{ width: w + 44, alignItems: 'center', justifyContent: 'center' }}>
                 <Shot photo={p} width={p.h > p.w * 1.2 ? w * 0.86 : w} tilt={i % 2 ? 0.8 : -0.8} tape={false} />
@@ -140,7 +141,7 @@ function ViewSheet({ id }: { id: string }) {
         </View>
       ) : null}
       <View style={s.top}>
-        <Portrait cast={{ ...by.look, eyes: 'happy', mouth: 'w', blush: 1 }} size={46} crop="face" />
+        <Face who={by} size={46} tilt={-3} eyes="happy" />
         <View style={s.fill}>
           {title ? <Ink kind="h1">{title}</Ink> : null}
           <Ink soft>
@@ -180,6 +181,8 @@ const s = StyleSheet.create({
   strip: { paddingHorizontal: 26, paddingTop: 18, paddingBottom: 14, gap: 16, alignItems: 'center' },
   picks: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 24, rowGap: 8 },
   main: { alignSelf: 'center', marginTop: 4 },
+  // The tallest photo sets the height; the others lie in the middle of it.
+  pages: { alignItems: 'center' },
   dots: { flexDirection: 'row', justifyContent: 'center', gap: 7, marginTop: 2 },
   top: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   fill: { flex: 1 },

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { addDays, dateOf, dayOf, daysBetween, isDay, milestones, nextYearly, relativeDay, spanBetween, spanText } from '@/lib/dates';
+import { addDays, dateOf, dayOf, daysBetween, isDay, milestones, nextYearly, relativeDay, spanBetween, spanText, spokenDate, weeksOf } from '@/lib/dates';
 
 test('whole days, across leap years and month ends', () => {
   assert.equal(daysBetween('2024-02-14', '2026-12-26'), 1046);
@@ -49,4 +49,24 @@ test('words for days', () => {
   assert.equal(relativeDay('2026-12-29', '2026-12-26'), 'Tuesday');
   assert.equal(relativeDay('2026-12-20', '2026-12-26'), '6 days ago');
   assert.ok(isDay('2026-02-28') && !isDay('2026-02-30') && !isDay('soon'));
+});
+
+test('a date the way one says it: the year only when it is far away', () => {
+  assert.equal(spokenDate('2026-12-30', '2026-12-27'), '30 December');
+  assert.equal(spokenDate('2027-01-02', '2026-12-27'), '2 January');
+  assert.equal(spokenDate('2028-04-30', '2026-12-27'), '30 April 2028');
+});
+
+test('on the calendar every day stands under its own weekday', () => {
+  for (let i = 0; i < 60; i++) {
+    const first = new Date(2026, i, 1);
+    const month = dayOf(first.getTime()).slice(0, 7);
+    const weeks = weeksOf(month);
+    assert.ok(weeks.every((w) => w.length === 7), month);
+    const all = weeks.flat().filter(Boolean);
+    assert.equal(all.length, new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate(), month);
+    // Monday first, Sunday last.
+    weeks.forEach((w) => w.forEach((d, n) => d && assert.equal(dateOf(d).getDay(), (n + 1) % 7, d)));
+  }
+  assert.equal(weeksOf('2026-12')[3][6], '2026-12-27');
 });

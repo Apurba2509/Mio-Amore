@@ -87,7 +87,7 @@ export function CodeInput({ value, onChange, busy }: { value: string; onChange: 
     return (
       <View key={i} style={[s.place, { borderBottomColor: here ? t.cherry : t.cream.line }]}>
         {letter ? (
-          <Animated.View key={letter + i} entering={ZoomIn.springify().damping(12).stiffness(320)} style={{ transform: [{ rotate: `${((i * 37) % 9) - 4}deg` }] }}>
+          <Animated.View key={letter + i} entering={ZoomIn.springify().mass(0.6).damping(13).stiffness(320)} style={{ transform: [{ rotate: `${((i * 37) % 9) - 4}deg` }] }}>
             <Ink kind="big" color="#8E2036" style={s.stamped}>
               {letter}
             </Ink>

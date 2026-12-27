@@ -81,7 +81,7 @@ function OneReason({ id }: { id: string }) {
   const by = r.by === uid ? me : them;
   return (
     <View style={s.sheet}>
-      <Animated.View key={now} entering={ZoomIn.springify().damping(13).stiffness(170)} style={[s.slip, { backgroundColor: t.cream.bg }, rest(t, 3)]}>
+      <Animated.View key={now} entering={ZoomIn.springify().mass(0.9).damping(14).stiffness(170)} style={[s.slip, { backgroundColor: t.cream.bg }, rest(t, 3)]}>
         <View style={s.under}>
           <Fibre card strength={0.8} />
         </View>

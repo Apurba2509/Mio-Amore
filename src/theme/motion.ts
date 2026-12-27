@@ -1,6 +1,9 @@
-import { Easing, type WithSpringConfig, type WithTimingConfig } from 'react-native-reanimated';
+import { Easing, LinearTransition, type WithSpringConfig, type WithTimingConfig } from 'react-native-reanimated';
 
-/** Everything in the app moves with one of these. */
+/**
+ * Everything in the app moves with one of these. A spring always says its mass: the library's
+ * own default is 4, and whatever is tuned without knowing that swings like a garden gate.
+ */
 export const SPRING = {
   /** Buttons and chips: quick, a little squashy. */
   squish: { mass: 0.6, damping: 13, stiffness: 320 },
@@ -17,5 +20,8 @@ export const EASE = {
   inOut: { duration: 320, easing: Easing.inOut(Easing.cubic) },
   slow: { duration: 620, easing: Easing.out(Easing.cubic) },
 } satisfies Record<string, WithTimingConfig>;
+
+/** For what has to make room for something else: `<Animated.View layout={GLIDE}>`. */
+export const GLIDE = LinearTransition.duration(280).easing(Easing.out(Easing.cubic));
 
 export const STAGGER = 55;

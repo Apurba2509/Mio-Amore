@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- updatePeriodMillis is only a safety net. The frame turns the page by itself, see Wall.kt. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+  android:minWidth="110dp"
+  android:minHeight="110dp"
+  android:minResizeWidth="110dp"
+  android:minResizeHeight="110dp"
+  android:targetCellWidth="2"
+  android:targetCellHeight="2"
+  android:resizeMode="horizontal|vertical"
+  android:updatePeriodMillis="10800000"
+  android:initialLayout="@layout/wall_first"
+  android:previewImage="@drawable/widget_stamp"
+  android:description="@string/wall_stamp_about"
+  android:widgetCategory="home_screen|keyguard" />

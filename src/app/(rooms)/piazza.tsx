@@ -1,13 +1,13 @@
 /** The square: windows of other couples, and your own. Newest first, no numbers to compare, and it ends. */
-import { FlashList, type ViewToken } from '@shopify/flash-list';
+import { FlashList, type FlashListRef, type ViewToken } from '@shopify/flash-list';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 
-import { kv, session, useThem } from '@/data';
+import { kv, session, useOutbox, useThem } from '@/data';
 import { PostCard } from '@/features/piazza/PostCard';
 import { newFilm, newPhotos, openFind, openNews, openPage } from '@/features/piazza/sheets';
 import { type Shown, useActivity, useApi, useFeed, useMyProfile, usePeople } from '@/features/piazza/state';
@@ -15,6 +15,7 @@ import { Two } from '@/features/piazza/Two';
 import { buzz } from '@/feel';
 import { DOCK_H } from '@/paper/Dock';
 import { Fibre, Ink, Keep, Label, Stitched, usePaper } from '@/paper/kit';
+import { UnderClock } from '@/paper/UnderClock';
 import { useAwake } from '@/scene/clock';
 
 /** Also read by features/out/wake.ts. */
@@ -38,6 +39,19 @@ export default function Square() {
   const [pulled, setPulled] = useState(false);
   const [front, setFront] = useState<string>();
   const onLook = useRef(({ viewableItems }: { viewableItems: ViewToken<Shown>[] }) => setFront(viewableItems[Math.floor(viewableItems.length / 2)]?.item.id)).current;
+
+  // What we just posted is on top, but the list keeps its place, and that hides it. So glide up
+  // to it, when the sheet is gone and the list has found its place again.
+  const list = useRef<FlashListRef<Shown>>(null);
+  const going = useOutbox().length;
+  const before = useRef(going);
+  useEffect(() => {
+    const more = going > before.current;
+    before.current = going;
+    if (!more) return;
+    const f = setTimeout(() => list.current?.scrollToOffset({ offset: 0, animated: true }), 340);
+    return () => clearTimeout(f);
+  }, [going]);
 
   const { remove } = feed;
   const render = useCallback(({ item }: { item: Shown }) => <PostCard post={item} profile={people.get(item.couple) ?? (item.couple === profile?.couple ? profile : undefined)} front={awake && item.id === front} onGone={remove} />, [awake, front, people, profile, remove]);
@@ -115,6 +129,7 @@ export default function Square() {
       <StatusBar style={t.night ? 'light' : 'dark'} animated />
       <Fibre />
       <FlashList
+        ref={list}
         data={feed.posts ?? []}
         renderItem={render}
         keyExtractor={(p) => p.id}
@@ -143,6 +158,7 @@ export default function Square() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: DOCK_H + inset.bottom + 30 }}
       />
+      <UnderClock />
     </View>
   );
 }
@@ -153,7 +169,7 @@ const s = StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   icons: { flexDirection: 'row', alignItems: 'center', gap: 16 },
   dot: { position: 'absolute', right: 1, top: 1, width: 10, height: 10, borderRadius: 5 },
-  add: { flexDirection: 'row', alignItems: 'flex-start', gap: 20 },
+  add: { flexDirection: 'row', alignItems: 'flex-start', gap: 20, flexWrap: 'wrap', rowGap: 10 },
   film: { marginTop: 9 },
   first: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 36, gap: 12 },
   middle: { alignSelf: 'center', marginTop: 6 },

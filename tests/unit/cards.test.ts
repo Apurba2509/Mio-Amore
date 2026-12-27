@@ -30,6 +30,7 @@ test('messages pile up in one card, the last four of them', () => {
   assert.equal(c.id, 'chat');
   assert.equal(c.title, 'Amore, 5 new');
   assert.equal(c.body, 'b\nc\nd\ne');
+  assert.equal(c.back?.url, '/chat?write=1', 'and the pen is one tap away');
 });
 
 test('nothing rings for my own things, for what is gone, or for old history', () => {
@@ -70,9 +71,21 @@ test('games: an invitation, my turn, and the end', () => {
   const move = doc('move', { game: 'g1', n: 2, v: 3 });
   assert.equal(cardsFor([start], around({ game: () => ({ g: 'four', over: false }) }))[0].title, 'Amore wants to play');
   assert.equal(cardsFor([move], around({ game: () => ({ g: 'four', over: false }) }))[0].title, 'Your turn');
+  assert.match(cardsFor([doc('game', { g: 'draw' }, { id: 'g2' })], around({ game: () => ({ g: 'draw', over: false }) }))[0].body!, /^What is it\? One of you/);
   const over = cardsFor([move, start], around({ game: () => ({ g: 'four', over: true }) }));
   assert.equal(over.length, 1);
   assert.equal(over[0].url, '/play/g1');
+});
+
+test('a drawing rings once, when it is done: not at every stroke, and not at every guess', () => {
+  const ink = { h: 1060, s: [] };
+  const game = () => ({ g: 'draw', over: false });
+  assert.deepEqual(cardsFor([doc('move', { game: 'g1', n: 0, v: { word: 'kiss', ink, open: 1 } })], around({ game })), []);
+  const [c] = cardsFor([doc('move', { game: 'g1', n: 0, v: { word: 'kiss', ink } })], around({ game }));
+  assert.equal(c.title, 'Amore drew something for you');
+  assert.doesNotMatch(JSON.stringify(c), /kiss/, 'and it does not give the word away');
+  assert.deepEqual(cardsFor([doc('move', { game: 'g1', n: 1, v: { guess: 'a horse' } })], around({ game })), []);
+  assert.equal(cardsFor([doc('move', { game: 'g1', n: 2, v: { guess: 'a kiss' } })], around({ game: () => ({ g: 'draw', over: true }) }))[0].title, 'Amore has looked at your drawing');
 });
 
 test('the square says one thing, however much happened there', () => {
@@ -116,4 +129,25 @@ test('ten things in a row are one knock, after they have really been sent, and n
   await wait();
   assert.equal(posts.length, 1, 'private things and small print do not knock');
   assert.ok(!WORTH.has('seen'));
+});
+
+test('a note for the home screen rings, also when it covers an old one', () => {
+  const old = NOW - 9 * 86_400_000;
+  const [c] = cardsFor([doc('pinned', { text: 'soup in the blue pot', tone: 'blush' }, { at: old, up: NOW })], around());
+  assert.equal(c.title, 'Amore left you a note');
+  assert.equal(c.body, 'soup in the blue pot');
+  assert.equal(cardsFor([doc('pinned', { ink: { h: 10, s: [] }, tone: 'blush' })], around())[0].body, 'A drawing, for your home screen.');
+});
+
+test('in games where both play for themselves, only what matters rings', () => {
+  const at = (g: string) => around({ game: () => ({ g, over: false }) });
+  const move = (v: unknown) => doc('move', { game: 'x', n: 0, v }, { id: 'move:x:them' });
+  // A new best rings, a cone that fell over does not.
+  assert.equal(cardsFor([move({ tries: [6, 14] })], at('gelato'))[0].title, 'Amore stacked 14 scoops');
+  assert.deepEqual(cardsFor([move({ tries: [14, 3] })], at('gelato')), []);
+  // A hidden word rings once. Their guesses are their own business.
+  assert.equal(cardsFor([move({ word: 'KISS', tries: [] })], at('word'))[0].title, 'Amore hid a word for you');
+  assert.doesNotMatch(JSON.stringify(cardsFor([move({ word: 'KISS', tries: [] })], at('word'))), /KISS/, 'and never says which');
+  assert.deepEqual(cardsFor([move({ word: 'KISS', tries: ['MOON'] })], at('word')), []);
+  assert.equal(cardsFor([move({ tries: [1, 2, 3] })], around({ game: () => ({ g: 'gelato', over: true }) }))[0].title, 'One more scoop: it is decided');
 });

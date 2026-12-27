@@ -191,9 +191,9 @@ const openingTime = (day: Day, how: 'eve' | 'day') => {
 /** Asked once, right after the first date, when it is clear what for. */
 async function offerReminders() {
   if (Platform.OS === 'web' || kv.get('reminders-asked') || (await mayRemind())) return;
-  kv.set('reminders-asked', '1');
   await new Promise((r) => setTimeout(r, 900));
   const yes = await ask({ keep: 'proud', title: 'Shall I remind you?', body: 'A week before, the day before, and that morning. Never more than one a day, never at night.', yes: 'Yes please', no: 'Not now' });
+  kv.set('reminders-asked', '1');
   if (yes) await askThePhone();
 }
 
@@ -213,7 +213,37 @@ function DateSheet({ id }: { id?: string }) {
   const left = day ? (yearly ? nextYearly(day, today).inDays : daysBetween(today, day)) : undefined;
   const wasMine = !!old?.me;
   return (
-    <Roll>
+    <Roll
+      foot={
+        <>
+          <Ink soft style={s.count}>
+            {day && left !== undefined ? `${weekday(day)}, ${longDate(day)}. ${left === 0 ? 'That is today.' : left === 1 ? 'One more day.' : `${left} more days.`}` : 'Ring a day on the calendar.'}
+          </Ink>
+          <Label
+            title={old ? (wasMine && !justMe ? `Show ${them.name}` : 'Save') : 'Add it'}
+            style={s.main}
+            onPress={() => {
+              if (!title.trim() || !day) {
+                feel.oops();
+                return title.trim() ? setNoDay(noDay + 1) : setNoTitle(noTitle + 1);
+              }
+              const d = { title: title.trim(), day, yearly: yearly ? (1 as const) : undefined };
+              // Changing a date leaves its author alone. A secret written again
+              // without the private mark goes to both of you.
+              let saved = old?.id;
+              if (old && wasMine === justMe) store.edit<'event'>(old.id, d);
+              else saved = store.put('event', { ...old?.d, ...d, icon: '', tone: '' }, { id: old?.id, at: old?.at, me: justMe }).id;
+              const opens = justMe && !yearly && how !== 'me' ? openingTime(day, how) : 0;
+              if (saved && opens > Date.now()) gifts.wrap(saved, opens, parcel);
+              else if (gift && old) void gifts.unwrap(old.id);
+              feel.paper();
+              sheet.close();
+              void offerReminders();
+              if (justMe && !wasMine) slip({ keep: 'letter', title: 'Your secret', body: opens ? `It opens for ${them.name} by itself. Until then only you know.` : `Only you can see it. Open it again to show ${them.name}.` });
+            }}
+          />
+        </>
+      }>
       <Ink kind="h1">{old ? 'This date' : 'What are you counting down to?'}</Ink>
       <Shake n={noTitle}>
         <Field kind="h2" value={title} onChangeText={setTitle} placeholder="Gelato by the sea" maxLength={48} accessibilityLabel="What happens" returnKeyType="done" />
@@ -242,32 +272,6 @@ function DateSheet({ id }: { id?: string }) {
           ) : null}
         </Animated.View>
       ) : null}
-      <Ink soft style={s.count}>
-        {day && left !== undefined ? `${weekday(day)}, ${longDate(day)}. ${left === 0 ? 'That is today.' : left === 1 ? 'One more sleep.' : `${left} more sleeps.`}` : 'Ring a day on the calendar.'}
-      </Ink>
-      <Label
-        title={old ? (wasMine && !justMe ? `Show ${them.name}` : 'Save') : 'Add it'}
-        style={s.main}
-        onPress={() => {
-          if (!title.trim() || !day) {
-            feel.oops();
-            return title.trim() ? setNoDay(noDay + 1) : setNoTitle(noTitle + 1);
-          }
-          const d = { title: title.trim(), day, yearly: yearly ? (1 as const) : undefined };
-          // Changing a date leaves its author alone. A secret written again
-          // without the private mark goes to both of you.
-          let saved = old?.id;
-          if (old && wasMine === justMe) store.edit<'event'>(old.id, d);
-          else saved = store.put('event', { ...old?.d, ...d, icon: '', tone: '' }, { id: old?.id, at: old?.at, me: justMe }).id;
-          const opens = justMe && !yearly && how !== 'me' ? openingTime(day, how) : 0;
-          if (saved && opens > Date.now()) gifts.wrap(saved, opens, parcel);
-          else if (gift && old) void gifts.unwrap(old.id);
-          feel.paper();
-          sheet.close();
-          void offerReminders();
-          if (justMe && !wasMine) slip({ keep: 'letter', title: 'Your secret', body: opens ? `It opens for ${them.name} by itself. Until then only you know.` : `Only you can see it. Open it again to show ${them.name}.` });
-        }}
-      />
       {old ? (
         <Stitched
           title="Take it down"

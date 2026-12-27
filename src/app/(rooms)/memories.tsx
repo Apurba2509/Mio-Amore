@@ -13,6 +13,7 @@ import { Shot, Spread } from '@/features/memories/Spread';
 import { DOCK_H } from '@/paper/Dock';
 import { Fibre, Ink, Keep, Label, Stitched, usePaper } from '@/paper/kit';
 import { sheet } from '@/paper/Over';
+import { UnderClock } from '@/paper/UnderClock';
 
 function Then({ m, today }: { m: Memory; today: string }) {
   const [p] = m.d.photos;
@@ -64,8 +65,8 @@ export default function Memories() {
               <Ink soft center>
                 A blurry photo is enough. In a year you will be glad about it.
               </Ink>
-              <Label title="Tape something down" onPress={() => void addMemory()} />
-              <Stitched title={`Or write ${them.name} a letter`} color={t.soft} onPress={() => sheet.open(<WriteSheet />)} />
+              <Label title="Tape something down" onPress={() => void addMemory()} style={s.middle} />
+              <Stitched title={`Or write ${them.name} a letter`} color={t.soft} onPress={() => sheet.open(<WriteSheet />)} style={s.middle} />
             </View>
           )}
         </View>
@@ -92,6 +93,7 @@ export default function Memories() {
       <StatusBar style={t.night ? 'light' : 'dark'} animated />
       <Fibre />
       <FlashList data={data} renderItem={render} keyExtractor={(l) => l.id} getItemType={(l) => (l.t === 'memory' ? `m${Math.min(3, l.m.d.photos.length)}` : l.t)} extraData={render} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: DOCK_H + inset.bottom + 40 }} />
+      <UnderClock />
     </View>
   );
 }
@@ -99,9 +101,10 @@ export default function Memories() {
 const s = StyleSheet.create({
   fill: { flex: 1 },
   head: { gap: 26 },
-  top: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', paddingHorizontal: 22 },
+  top: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', paddingHorizontal: 22, flexWrap: 'wrap', columnGap: 16, rowGap: 8 },
   then: { flexDirection: 'row', alignItems: 'center', gap: 20, paddingHorizontal: 24 },
   thenWords: { flex: 1, gap: 4 },
+  middle: { alignSelf: 'center' },
   empty: { alignItems: 'center', gap: 10, paddingHorizontal: 40, paddingTop: 8 },
   month: { flexDirection: 'row', alignItems: 'baseline', gap: 10, paddingHorizontal: 22, paddingTop: 34, paddingBottom: 4 },
   memory: { paddingHorizontal: 22, paddingVertical: 14, width: '100%', maxWidth: 664, alignSelf: 'center' },

@@ -4,25 +4,29 @@
  * the water, and when you enter a code, the ring turns into that person.
  */
 import { StatusBar } from 'expo-status-bar';
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BackHandler, type LayoutChangeEvent, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { BackHandler, type LayoutChangeEvent, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
-import Animated, { FadeInLeft, FadeInRight, FadeOut, useAnimatedStyle, useDerivedValue, useSharedValue, withSpring } from 'react-native-reanimated';
+import Animated, { FadeInLeft, FadeInRight, useAnimatedStyle, useDerivedValue, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { scheduleOnRN } from 'react-native-worklets';
 
 import { AMORE, BRAND } from '@/config/brand';
 import { session, useSession } from '@/data';
-import type { Look } from '@/data/look';
+import { type Look, type Pic, WEAR_NAMES } from '@/data/look';
 import type { CodePreview } from '@/data/session';
 import { openDemo } from '@/demo/seed';
 import { BayView, type BayHandle } from '@/features/home/BayView';
 import { skyGlow } from '@/features/home/Sky';
 import { Opening } from '@/features/Opening';
+import { choosePicture } from '@/features/you/Picture';
 import { feel } from '@/feel';
 import { Arrow } from '@/paper/Calendar';
+import { Face, STUDIO } from '@/paper/Face';
 import { Field, Shake } from '@/paper/forms';
-import { Fibre, Ink, Label, Stitched, usePaper } from '@/paper/kit';
+import { Fibre, Ink, Keep, Label, rest, Stitched, usePaper } from '@/paper/kit';
 import { slip } from '@/paper/Over';
+import { warmPortraits } from '@/paper/portrait';
 import { useSceneClock } from '@/scene/clock';
 import { useDaylight } from '@/scene/daylight';
 import type { Cast, EyesName, MouthName } from '@/scene/FeltOtter';
@@ -52,20 +56,41 @@ export function Start({ onIn }: { onIn: () => void }) {
   const [steps, setSteps] = useState<Step[]>(['hello']);
   const [way, setWay] = useState<1 | -1>(1);
   const step = steps[steps.length - 1];
+  // The old page leaves first, and only then the new one is built. Building takes a
+  // moment, and both at once would lie readable over each other.
+  const shown = useSharedValue(1);
+  const turning = useRef(false);
+  const turn = useCallback((to: 1 | -1, change: (l: Step[]) => Step[]) => {
+    if (turning.current) return;
+    turning.current = true;
+    const next = () => {
+      setWay(to);
+      setSteps((l) => [...change(l)]);
+    };
+    shown.set(withTiming(0, { duration: 90 }, () => {
+      'worklet';
+      scheduleOnRN(next);
+    }));
+  }, [shown]);
+  useLayoutEffect(() => {
+    turning.current = false;
+    // A few frames later, so that the old page has really gone.
+    shown.set(withDelay(48, withTiming(1, { duration: 1 })));
+  }, [shown, steps]);
+  const leaf = useAnimatedStyle(() => ({ opacity: shown.get() }));
   const go = useCallback((s: Step) => {
     feel.paper();
-    setWay(1);
-    setSteps((l) => [...l, s]);
-  }, []);
+    turn(1, (l) => [...l, s]);
+  }, [turn]);
   const back = useCallback(() => {
     feel.tick();
-    setWay(-1);
-    setSteps((l) => (l.length > 1 ? l.slice(0, -1) : l));
-  }, []);
+    turn(-1, (l) => (l.length > 1 ? l.slice(0, -1) : l));
+  }, [turn]);
 
   /* -------------------------------------------------------- what is filled in */
   const [name, setName] = useState('');
   const [look, setLook] = useState<Look>({ coat: 'cocoa', wear: 'none', dye: 'marina' });
+  const [pic, setPic] = useState<Pic>();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [preview, setPreview] = useState<CodePreview>();
@@ -115,18 +140,20 @@ export function Start({ onIn }: { onIn: () => void }) {
     withCode.current = false;
     go('name');
   };
-  const signUp = (skip: boolean) =>
+  const signUp = (skip: boolean, word = password) =>
     attempt(async () => {
-      await session.signUp({ name, email, password, look, here: skip }, setPart);
+      await session.signUp({ name, email, password: word, look, face: pic, here: skip }, setPart);
       feel.yay();
       if (skip || session.state.local) return onIn();
       // There is an account now, so there is no way back to making one.
-      setWay(1);
-      setSteps([withCode.current ? 'enter' : 'code']);
+      turn(1, () => [withCode.current ? 'enter' : 'code']);
     });
-  const signIn = () =>
+  // `word`: the password as it stands in the field, if Enter was pressed.
+  const keepSafe = (word = password) => (looksRight(email, word) ? void signUp(false, word) : missing());
+  const comeBack = (word = password) => (email.trim() && word ? void signIn(word) : missing());
+  const signIn = (word: string) =>
     attempt(async () => {
-      await session.signIn(email, password, setPart, () => new Promise<string | undefined>((ok) => {
+      await session.signIn(email, word, setPart, () => new Promise<string | undefined>((ok) => {
         recovery.current = ok;
         go('lost');
       }));
@@ -146,6 +173,12 @@ export function Start({ onIn }: { onIn: () => void }) {
   useEffect(() => {
     if (step === 'code' && !code && session.hasCloud) void session.freshCode().catch(() => {});
   }, [code, step]);
+
+  // The wardrobe is ready before its door opens.
+  const { coat, dye } = look;
+  useEffect(() => {
+    if (step === 'name') void warmPortraits(WEAR_NAMES.map((wear) => ({ coat, wear, dye, eyes: 'dot', mouth: 'w', blush: 1 })), 68);
+  }, [coat, dye, step]);
 
   /* ---------------------------------------------------------------- the bay */
   const bay = useRef<BayHandle>(null);
@@ -181,7 +214,10 @@ export function Start({ onIn }: { onIn: () => void }) {
   const rise = useDerivedValue(() => withSpring(cut, SPRING.gentle));
   const kb = useReanimatedKeyboardAnimation();
   const up = useAnimatedStyle(() => ({ transform: [{ translateY: -Math.min(rise.get() - kb.height.get(), sceneH - inset.top - 14) }] }));
-  const words = useAnimatedStyle(() => ({ opacity: 1 - Math.min(1, (rise.get() - kb.height.get()) / 60) }));
+  // The name stays in its place in the sky. When the houses come up to it, it goes,
+  // and does not stop halfway.
+  const crowded = useDerivedValue(() => withTiming(cut > 70 || kb.height.get() < -70 ? 1 : 0, { duration: 180 }));
+  const words = useAnimatedStyle(() => ({ opacity: 1 - crowded.get(), transform: [{ translateY: Math.min(130, Math.max(0, rise.get() - kb.height.get())) }] }));
 
   const progress = <Making part={busy ? part : 0} width={Math.min(width, 560) - 44} />;
   const page = (): ReactNode => {
@@ -211,7 +247,7 @@ export function Start({ onIn }: { onIn: () => void }) {
           <>
             <Ink kind="h1">What does your person call you?</Ink>
             <Shake n={no}>
-              <Field value={name} onChangeText={setName} placeholder="your name" focusAfter={380} maxLength={24} autoCapitalize="words" autoComplete="given-name" returnKeyType="next" onSubmitEditing={() => (name.trim() ? go('dress') : missing())} accessibilityLabel="Your name" style={s.name} />
+              <Field value={name} onChangeText={setName} placeholder="your name" focusAfter={380} maxLength={24} autoCapitalize="words" autoComplete="given-name" returnKeyType="next" onEnter={(x) => { setName(x); if (x.trim()) go('dress'); else missing(); }} accessibilityLabel="Your name" style={s.name} />
             </Shake>
             <Label title="That is me" onPress={() => (name.trim() ? go('dress') : missing())} style={s.main} />
           </>
@@ -219,7 +255,25 @@ export function Start({ onIn }: { onIn: () => void }) {
       case 'dress':
         return (
           <>
-            <Ink kind="h2">Pick your wool, {name.trim()}</Ink>
+            <View style={s.title}>
+              <Ink kind="h2" style={s.grow}>
+                Pick your wool, {name.trim()}
+              </Ink>
+              <Pressable accessibilityRole="button" accessibilityLabel={pic ? 'A different photo of me' : 'Add a photo of me'} hitSlop={8} onPressIn={() => feel.tick()} onPress={() => void choosePicture(setPic)} style={({ pressed }) => [s.photo, pressed && s.dim]}>
+                {pic ? (
+                  <Face who={{ look, face: pic }} size={78} tilt={5} />
+                ) : (
+                  <View style={[s.empty, { backgroundColor: t.photo }, rest(t, 1)]}>
+                    <View style={s.hole}>
+                      <Keep name="camera" size={34} />
+                    </View>
+                    <Ink kind="tiny" color="#3A2422" center allowFontScaling={false}>
+                      me too
+                    </Ink>
+                  </View>
+                )}
+              </Pressable>
+            </View>
             <WoolBasket look={look} onChange={dress} />
             <Label title="Ready" onPress={() => (session.hasCloud ? go('keep') : void signUp(true))} style={s.main} />
           </>
@@ -229,9 +283,9 @@ export function Start({ onIn }: { onIn: () => void }) {
           <>
             <Ink kind="h2">Keep your place</Ink>
             <Ink soft>So nothing is lost when a phone is. What you two share is locked before it leaves your hands. Not even we can read it.</Ink>
-            <EmailAndPassword email={email} password={password} onEmail={setEmail} onPassword={setPassword} fresh busy={busy} n={no} />
+            <EmailAndPassword email={email} password={password} onEmail={setEmail} onPassword={setPassword} onGo={keepSafe} fresh busy={busy} n={no} />
             {progress}
-            <Label title={busy ? 'Making your key' : 'Keep it safe'} onPress={() => (looksRight(email, password) ? void signUp(false) : missing())} style={s.main} />
+            <Label title={busy ? 'Making your key' : 'Keep it safe'} onPress={() => keepSafe()} style={s.main} />
             <Stitched title="Not now, only on this phone" color={t.soft} onPress={() => void signUp(true)} style={s.middle} />
           </>
         );
@@ -268,9 +322,9 @@ export function Start({ onIn }: { onIn: () => void }) {
         return (
           <>
             <Ink kind="h2">Welcome home</Ink>
-            <EmailAndPassword email={email} password={password} onEmail={setEmail} onPassword={setPassword} busy={busy} n={no} />
+            <EmailAndPassword email={email} password={password} onEmail={setEmail} onPassword={setPassword} onGo={comeBack} busy={busy} n={no} />
             {progress}
-            <Label title={busy ? 'Unlocking' : 'Open the door'} onPress={() => (email.trim() && password ? void signIn() : missing())} style={s.main} />
+            <Label title={busy ? 'Unlocking' : 'Open the door'} onPress={() => comeBack()} style={s.main} />
             <Stitched
               title="I forgot my password"
               color={t.soft}
@@ -315,7 +369,8 @@ export function Start({ onIn }: { onIn: () => void }) {
         </View>
         <View style={[s.page, { backgroundColor: t.ground, minHeight: height }]}>
           <Fibre />
-          <Animated.View key={step + steps.length} entering={(way > 0 ? FadeInRight : FadeInLeft).duration(300)} exiting={FadeOut.duration(120)}>
+          <Animated.View style={leaf}>
+          <Animated.View key={step + steps.length} entering={(way > 0 ? FadeInRight : FadeInLeft).duration(280)}>
             <View style={[s.in, { paddingBottom: inset.bottom + 20 }]} onLayout={(e: LayoutChangeEvent) => setNeed(e.nativeEvent.layout.height)}>
               {steps.length > 1 && !busy ? (
                 <View style={s.back}>
@@ -324,6 +379,7 @@ export function Start({ onIn }: { onIn: () => void }) {
               ) : null}
               {page()}
             </View>
+          </Animated.View>
           </Animated.View>
         </View>
       </Animated.View>
@@ -341,6 +397,13 @@ const s = StyleSheet.create({
   back: { marginLeft: -4, marginBottom: -8 },
   main: { alignSelf: 'center', marginTop: 4 },
   middle: { alignSelf: 'center' },
+  title: { flexDirection: 'row' },
+  grow: { flex: 1, paddingRight: 84 },
+  // Beside the title and the arrow above it, so it needs no height of its own.
+  photo: { position: 'absolute', right: 0, bottom: -4 },
+  dim: { opacity: 0.6 },
+  empty: { width: 62, paddingTop: 4, paddingHorizontal: 4, paddingBottom: 1, borderRadius: 2, transform: [{ rotate: '5deg' }] },
+  hole: { height: 48, borderRadius: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: STUDIO },
   links: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: 26, rowGap: 14, marginTop: 2 },
   name: { fontSize: 32, lineHeight: 46 },
 });

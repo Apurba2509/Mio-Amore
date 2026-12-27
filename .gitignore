@@ -57,4 +57,4 @@ firebase-debug.log
 firestore-debug.log
 .firebase/
 .sprites/
-.claude/settings.local.json
+.claude/

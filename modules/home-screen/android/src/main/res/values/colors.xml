@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <color name="wall_paper">#EADBC6</color>
+  <color name="wall_label">#CCFFFAF0</color>
+  <color name="wall_ink">#5E2226</color>
+  <color name="wall_shade">#00000000</color>
+</resources>

@@ -16,8 +16,8 @@ export const DEMO_SPOTS = { me: { lat: 43.7679, lng: 11.2531 }, them: { lat: 43.
 /** She hums. */
 export const DEMO_SOUNDS: Record<string, number> = { 'demo-voice': require('#/assets/sfx/note_home.wav') };
 
-/** Two pictures for the sample album, taken inside the bay itself. */
-export const DEMO_PHOTOS: Record<string, number> = { 'demo-photo-1': require('#/assets/demo/wheel.jpg'), 'demo-photo-2': require('#/assets/demo/swim.jpg') };
+/** Pictures for the sample album, taken inside the bay itself. */
+export const DEMO_PHOTOS: Record<string, number> = { 'demo-photo-1': require('#/assets/demo/wheel.jpg'), 'demo-photo-2': require('#/assets/demo/swim.jpg'), 'demo-photo-3': require('#/assets/demo/cart.jpg'), 'demo-photo-4': require('#/assets/demo/balloon.jpg') };
 
 export async function openDemo(store: Store) {
   await store.open('preview', DEMO.me);
@@ -32,11 +32,17 @@ export async function openDemo(store: Store) {
   store.put('home', { since: addDays(today, -496) }, { id: 'home' });
   store.put('mood', { m: 'cozy', note: 'rain on the window, chai in hand', need: 'talk' }, { at: now - 12 * min, ...them });
   store.put('answer', { q: questionFor(today, DEMO.couple).id, a: 'Ask me again tonight. I want to see your face when I say it.' }, { id: `answer:${questionFor(today, DEMO.couple).id}:${DEMO.them}`, at: now - 3 * h, ...them });
+  store.put('pinned', { text: 'there is soup in the blue pot', tone: 'butter' }, { id: `pinned:${DEMO.them}`, at: now - 2 * h, ...them });
+  // A game in the middle, for something, and something that is still owed.
+  store.put('game', { g: 'four', setup: { first: DEMO.me, seed: 1 }, stake: 'choosing the film' }, { id: 'demo-four', at: now - 5 * h });
+  [3, 3, 2, 4, 4, 2, 5, 1].forEach((v, n) => store.put('move', { game: 'demo-four', n, v }, { id: `move:demo-four:${n}`, by: n % 2 ? DEMO.them : DEMO.me, at: now - (5 * h - n * 9 * min) }));
+  store.put('game', { g: 'quilt', setup: { first: DEMO.them, seed: 2 }, stake: 'a back rub', over: { won: DEMO.me } }, { id: 'demo-quilt', at: now - 30 * h, ...them });
   store.put('event', { title: 'Gelato and a long walk', day: addDays(today, 3), time: '17:30', icon: 'cup', tone: 'marina' }, { id: 'demo-gelato' });
   store.put('gift', { of: 'demo-parcel', opens: dateOf(addDays(today, 6)).getTime(), wrapped: 1 }, { id: 'gift:demo-parcel', ...them });
   store.put('memory', { title: 'stuck at the top', note: 'the wheel stopped for twenty minutes. nobody complained.', day: addDays(today, -38), photos: [{ blob: 'demo-photo-1', w: 900, h: 900 }], tape: 0, place: { name: 'the fair' } }, { id: 'demo-photo-1', at: now - 38 * 24 * h });
   store.put('memory', { title: 'first swim', note: 'you said the water was warm. you lied.', day: addDays(today, -212), photos: [{ blob: 'demo-photo-2', w: 900, h: 900 }], tape: 1 }, { id: 'demo-photo-2', at: now - 212 * 24 * h, ...them });
-  store.put('memory', { title: 'Things you said in your sleep', note: '“no, the blue one.” and then you laughed.', day: addDays(today, -61), photos: [], tape: 2 }, { id: 'demo-memory-3', at: now - 61 * 24 * h });
+  store.put('memory', { title: 'the day without a plan', note: 'two scoops, one cone, no discussion.', day: addDays(today, -96), photos: [{ blob: 'demo-photo-3', w: 900, h: 657 }, { blob: 'demo-photo-4', w: 760, h: 1164 }], tape: 2 }, { id: 'demo-memory-4', at: now - 96 * 24 * h, ...them });
+  store.put('memory', { title: 'Things you say half awake', note: '“no, the blue one.” and then you laughed.', day: addDays(today, -61), photos: [], tape: 2 }, { id: 'demo-memory-3', at: now - 61 * 24 * h });
   store.put('wish', { title: 'A night train to the sea', note: 'with the window open', icon: '' }, { id: 'demo-wish-1', at: now - 9 * 24 * h, ...them });
   store.put('wish', { title: 'Learn one dance properly', icon: '' }, { id: 'demo-wish-2', at: now - 30 * 24 * h });
   store.put('wish', { title: 'Watch the sun come up', done: addDays(today, -70), icon: '' }, { id: 'demo-wish-3', at: now - 120 * 24 * h });

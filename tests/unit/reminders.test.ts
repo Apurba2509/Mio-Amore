@@ -33,8 +33,15 @@ test('never more than one a day, and the nearest date leads', () => {
 
 test('a birthday: early enough for a present, and just before midnight', () => {
   const r = remindersFor([{ id: 'bd', day: '2027-02-05', title: 'Amore’s birthday', kind: 'birthday' }], now, o);
-  assert.deepEqual(r.map((x) => [new Date(x.at).toDateString().slice(4, 10), new Date(x.at).getHours()]), [['Jan 15', 9], ['Feb 02', 9], ['Feb 04', 23]]);
+  assert.deepEqual(r.map((x) => [new Date(x.at).toDateString().slice(4, 10), new Date(x.at).getHours()]), [['Jan 15', 9], ['Feb 02', 9], ['Feb 04', 22]]);
+  // Android may ring up to an hour late. Then it is still true.
+  assert.equal(new Date(r[2].at + 3600_000).getDate(), 4);
   assert.equal(r[2].body, 'Starts at midnight. Be the first one.');
+});
+
+test('it counts in days', () => {
+  const said = remindersFor([trip], now, o).map((x) => x.body);
+  assert.deepEqual(said, ['A month to go. Time to daydream.', 'One more week.', 'Three more days.', 'Tomorrow.', 'Today.']);
 });
 
 test('a late sleeper is not woken, and a secret is called one', () => {

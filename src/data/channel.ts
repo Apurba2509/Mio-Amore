@@ -5,6 +5,9 @@
  * Changes go up in small batches and are retried until they land. New ones come
  * down through a single live query that remembers where it stopped, so opening
  * the app only ever reads what changed.
+ *
+ * The server cannot tell which of two sealed pages is newer. So a phone always reads before it
+ * writes, and whoever sees an older page there than the one it has puts the newer one back.
  */
 import { Bytes, collection, doc, type Firestore, onSnapshot, orderBy, query, type QuerySnapshot, serverTimestamp, Timestamp, where, writeBatch } from 'firebase/firestore';
 
@@ -111,6 +114,9 @@ export class Channel {
     const q = query(collection(fs, path), where('s', '>', Timestamp.fromMillis(Math.max(0, from - OVERLAP_MS))), orderBy('s'));
     this.stopListen = onSnapshot(
       q,
+      // The first answer may come from memory. We also want to hear when the server has confirmed it,
+      // even if nothing changed: only then we are up to date, and only then we send.
+      { includeMetadataChanges: true },
       (snap) => {
         this.reading = this.reading.then(() => this.take(snap)).catch((e) => this.set({ error: String(e) }));
       },
@@ -142,11 +148,16 @@ export class Channel {
           }
         }),
       );
-      store.applyRemote(part.filter((d): d is AnyDoc => !!d && typeof d.id === 'string'));
+      const docs = part.filter((d): d is AnyDoc => !!d && typeof d.id === 'string');
+      store.applyRemote(docs);
+      if (store.outdated(docs, this.o.owns)) this.soon(400);
     }
     if (top) kv.set(this.cursorKey, String(top));
     this.set({ caughtUp: this.state.caughtUp || !snap.metadata.fromCache, locked: this.state.locked + locked, error: undefined });
-    if (this.state.caughtUp) this.ready.splice(0).forEach((f) => f());
+    if (this.state.caughtUp) {
+      this.ready.splice(0).forEach((f) => f());
+      this.soon(0);
+    }
   }
 
   /* ------------------------------------------------------------ upwards */
@@ -159,6 +170,8 @@ export class Channel {
 
   async flush(): Promise<void> {
     if (!this.running || this.state.sending) return;
+    // First what the others wrote. Something of mine may be older than that, and then it stays here.
+    if (!this.state.caughtUp) return;
     const { fs, path, uid, aes, keys, store, owns } = this.o;
     const docs = store.dirtyDocs(owns).slice(0, BATCH);
     const key = keys()[0];

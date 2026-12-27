@@ -19,7 +19,7 @@ function answer(d: DocMap['msg']): DocMap['msg'][] {
     case 'note': return [{ t: 'note', text: pick(['under the lemon tree. seven.', 'yes. always yes.', 'burn this after reading. (don’t)']) }];
     default:
       if (d.text?.trim().endsWith('?')) return [text(pick(['only if you bring chai', 'yes. obviously yes.', 'ask me again in person', 'come here and find out']))];
-      return pick([[text('i am smiling at my phone like an idiot')], [text('say that again, slower')], [text('🥹❤️')], [text('okay but'), text('i miss you')], [text('come over')], [{ t: 'sticker', sticker: 'loved' } as const]]);
+      return pick([[text('i am smiling at my phone like an idiot')], [text('say that again')], [text('🥹❤️')], [text('okay but'), text('i miss you')], [text('come over')], [{ t: 'sticker', sticker: 'loved' } as const]]);
   }
 }
 
@@ -36,9 +36,16 @@ export function playAmore() {
   live.set({ spot: { ...DEMO_SPOTS.me, at: Date.now() } });
   here(false);
   const beat = setInterval(() => here(false), 40_000);
-  const think = (game: string) => later(1100 + Math.random() * 1100, () => {
-    if (herMove(game)) think(game);
-  });
+  // One thought at a time, however fast I play or draw.
+  const thinking = new Set<string>();
+  const think = (game: string) => {
+    if (thinking.has(game)) return;
+    thinking.add(game);
+    later(1100 + Math.random() * 1100, () => {
+      thinking.delete(game);
+      if (herMove(game)) think(game);
+    });
+  };
   const off = store.onLocal((doc: AnyDoc) => {
     if (doc.by === DEMO.me && !doc.gone && (doc.k === 'game' || doc.k === 'move')) return think(doc.k === 'game' ? doc.id : doc.d.game);
     if (doc.k !== 'msg' || doc.by !== DEMO.me || doc.me || doc.gone || Date.now() - doc.at > 3000) return;

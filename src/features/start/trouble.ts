@@ -8,7 +8,7 @@ const WORDS: Record<Problem, [string, string]> = {
   'email-used': ['You have been here before', 'This email already has a place. Go back and choose “I have been here before”.'],
   'bad-email': ['Something is off with the email', 'Have another look at it.'],
   'weak-password': ['Make it a little longer', 'At least eight letters. A small sentence is best.'],
-  'wrong-login': ['That does not open the door', 'Check the email and the password once more.'],
+  'wrong-login': ['That does not open the door', 'Check once more what you have written.'],
   offline: ['No signal', 'Try again when you are online. Nothing is lost.'],
   'too-many': ['Too many tries', 'Wait a few minutes, then try again.'],
   'bad-code': ['Nobody has this code', 'Read it to each other once more. A code works only once.'],

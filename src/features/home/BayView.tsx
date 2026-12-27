@@ -23,6 +23,9 @@ export interface BayHandle {
   hop(who: 'me' | 'them'): void;
 }
 
+/** An arm going out: slowly, through water. */
+const REACH = { mass: 1, damping: 15, stiffness: 62 };
+
 export const BayView = memo(function BayView({ ref, width, height, level, time, me, them, apart, theyHold, onHold, onHeld, onTapMe, onTapThem, onTogether, onReady, children }: {
   ref?: Ref<BayHandle>;
   width: number;
@@ -78,8 +81,8 @@ export const BayView = memo(function BayView({ ref, width, height, level, time, 
   useEffect(() => {
     const slow = { damping: 17, stiffness: 46, mass: 1.3 };
     gap.set(withSpring((together || near ? 0 : theyHold || holding ? Math.min(apart, 0.35) : apart) * reachable, slow));
-    reachMe.set(withSpring(holding || near ? 1 : 0, { damping: 15, stiffness: 62 }));
-    reachThem.set(withSpring(theyHold || near ? 1 : 0, { damping: 15, stiffness: 62 }));
+    reachMe.set(withSpring(holding || near ? 1 : 0, REACH));
+    reachThem.set(withSpring(theyHold || near ? 1 : 0, REACH));
   }, [apart, gap, holding, near, reachable, reachMe, reachThem, theyHold, together]);
 
   useImperativeHandle(ref, () => ({

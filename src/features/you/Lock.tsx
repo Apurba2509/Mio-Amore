@@ -6,11 +6,13 @@ import { AppState, BackHandler, Platform, StyleSheet, useWindowDimensions, View 
 import Animated, { FadeOut } from 'react-native-reanimated';
 
 import { BRAND } from '@/config/brand';
+import { LAB } from '@/config/lab';
 import { useMe, useSession, useThem } from '@/data';
-import { usePrefs } from '@/data/prefs';
+import { prefs, usePrefs } from '@/data/prefs';
 import { feel } from '@/feel';
 import { Ink, Label } from '@/paper/kit';
 import { Marble } from '@/paper/Marble';
+import { slip } from '@/paper/Over';
 import { Plate } from '@/paper/Plate';
 import { inksOf } from '@/paper/recipe';
 import { useCover } from '@/scene/clock';
@@ -33,6 +35,14 @@ export function LockLayer() {
   const open = useCallback(async () => {
     if (asking.current) return;
     asking.current = true;
+    // The phone has no code any more. Only somebody who knew it could take it away, so this is you.
+    // Without it there is nothing to open this with, and you would stand outside for ever.
+    if ((await LocalAuthentication.getEnrolledLevelAsync().catch(() => undefined)) === LocalAuthentication.SecurityLevel.NONE) {
+      asking.current = false;
+      prefs.set({ lock: false });
+      setShut(false);
+      return slip({ keep: 'letter', title: 'The lock is off', body: 'Your phone has no code any more, and this lock uses that one.', ms: 7000 });
+    }
     const r = await LocalAuthentication.authenticateAsync({ promptMessage: `Open ${BRAND.name}`, cancelLabel: 'Not now' }).catch(() => undefined);
     // The question itself puts the app aside for a moment. That does not count as leaving.
     left.current = 0;
@@ -44,7 +54,8 @@ export function LockLayer() {
   }, []);
 
   useEffect(() => {
-    if (!on) return;
+    // In a test build the lock can be filmed, to see whether it is well made.
+    if (!on || LAB) return;
     void ScreenCapture.preventScreenCaptureAsync('lock').catch(() => {});
     if (Platform.OS === 'ios') void ScreenCapture.enableAppSwitcherProtectionAsync(1).catch(() => {});
     return () => {
@@ -84,7 +95,7 @@ export function LockLayer() {
   const w = Math.min(width * 0.72, 300);
   return (
     <Animated.View exiting={FadeOut.duration(260)} style={s.all} accessibilityViewIsModal>
-      <Marble width={width} height={height} seed={couple?.id ?? 'solo'} mine={mine} theirs={theirs} />
+      <Marble fades width={width} height={height} seed={couple?.id ?? 'solo'} mine={mine} theirs={theirs} />
       <View style={s.middle}>
         <Plate width={w} height={w * 0.72}>
           <Ink kind="logo" center color="#3A2422" style={s.name}>

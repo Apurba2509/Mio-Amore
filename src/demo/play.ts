@@ -1,9 +1,10 @@
 /** The pretend partner plays along: not badly, but she lets herself be beaten. */
 import { store } from '@/data';
-import type { Drawing } from '@/data/types';
+import type { Doc } from '@/data/types';
 import type { Drawn } from '@/games/boards/Draw';
-import { edgesOf, Four, KNOW, LYING, Pairs, Quilt } from '@/games/rules';
-import { tableOf, waitingFor } from '@/games/useGame';
+import { type Cones, CONES, edgesOf, Four, type Hidden, KNOW, LYING, needed, Pairs, Quilt } from '@/games/rules';
+import { close, ROUND } from '@/games/scribble';
+import { keptBy, tableOf, waitingFor } from '@/games/table';
 
 import { DEMO } from './seed';
 import { smile } from './smile';
@@ -37,6 +38,44 @@ function pairs(g: Pairs): [number, number] {
   return [a, Math.random() < 0.34 ? twin : pick(free.filter((i) => i !== a))];
 }
 
+const say = (id: string, n: number, v: Drawn) => void store.put('move', { game: id, n, v }, { by: DEMO.them });
+const quietFor = (moves: Doc<'move'>[]) => Date.now() - Math.max(0, ...moves.filter((m) => m.by === DEMO.them).map((m) => m.at));
+
+/** One stroke after the other. And while you guess she says how warm you are, more or less. */
+function draws(id: string, moves: Doc<'move'>[]): boolean {
+  const page = moves.find((m) => m.d.n === 0);
+  const [sheet, done] = [page?.d.v as Drawn | undefined, (page?.d.v as Drawn | undefined)?.ink?.s.length ?? 0];
+  const left = Math.max(0, ROUND - (Date.now() - (page?.at ?? Date.now())) / 1000);
+  const put = (v: Drawn) => void store.put('move', { game: id, n: 0, v }, { id: `move:${id}:0`, by: DEMO.them });
+  if (left <= 0) {
+    put({ ...sheet, open: undefined, left: 0 });
+    store.edit<'game'>(id, { over: {} });
+    return false;
+  }
+  if (done < smile.s.length) put({ word: 'smile', ink: { h: smile.h, s: smile.s.slice(0, done + 1) }, open: 1, left });
+  const mine = moves.filter((m) => m.by === DEMO.me && (m.d.v as Drawn).guess);
+  const last = moves.filter((m) => m.d.n).at(-1);
+  if (mine.length && last?.by === DEMO.me) say(id, moves.length, { say: close((last.d.v as Drawn).guess ?? '', 'smile') ? 'almost!' : pick(['cold', 'warm', 'haha, no', 'look again']) });
+  return true;
+}
+/** She is wrong a few times before it dawns on her. */
+function guesses(id: string, moves: Doc<'move'>[]): boolean {
+  const page = moves.find((m) => m.d.n === 0);
+  const sheet = page?.d.v as Drawn | undefined;
+  if (!page || !sheet?.ink?.s.length) return !!sheet;
+  if (quietFor(moves) < 5200) return true;
+  const said = moves.filter((m) => m.by === DEMO.them).map((m) => (m.d.v as Drawn).guess);
+  if (said.length >= 3 || (said.length >= 2 && sheet.ink.s.length >= 4)) {
+    say(id, moves.length, { guess: sheet.word });
+    // The clock has gone on since the last stroke.
+    const took = sheet.left === undefined ? undefined : ROUND - sheet.left + (Date.now() - page.up) / 1000;
+    store.edit<'game'>(id, { over: { won: DEMO.them, ...(took ? { score: Math.max(1, Math.round(took)) } : {}) } });
+    return false;
+  }
+  say(id, moves.length, { guess: pick(['potato', 'your handwriting', 'a very tired horse', 'soup', 'a hat for a cat', 'my uncle'].filter((x) => !said.includes(x))) });
+  return true;
+}
+
 /** Looks whether it is her turn anywhere, and plays. */
 export function herMove(id: string): boolean {
   const g = store.get<'game'>(id);
@@ -50,21 +89,23 @@ export function herMove(id: string): boolean {
     if (mine) store.edit<'game'>(id, { over: {} });
     return false;
   }
-  if (g.d.g === 'draw') {
-    if (g.d.setup.first === DEMO.them) {
-      if (!moves.length) put({ word: 'heart', ink: smile as Drawing } satisfies Drawn);
-      return false;
-    }
-    if (!moves.length) return false;
-    const word = (moves[0].d.v as Drawn).word!;
-    if (moves.length === 1) put({ guess: pick(['a potato', 'your handwriting', 'a very tired horse']) } satisfies Drawn);
-    else {
-      put({ guess: word } satisfies Drawn);
-      store.edit<'game'>(id, { over: { won: DEMO.them } });
-      return false;
-    }
+  if (g.d.g === 'gelato') {
+    const own = keptBy<Cones>(moves, DEMO.them);
+    if ((own?.tries.length ?? 0) >= CONES) return false;
+    put({ tries: [...(own?.tries ?? []), 4 + Math.floor(Math.random() * 9)] } satisfies Cones, true);
     return true;
   }
+  if (g.d.g === 'word') {
+    const own = keptBy<Hidden>(moves, DEMO.them);
+    const mine = keptBy<Hidden>(moves, DEMO.me);
+    if (!own) return put({ word: pick(['AMORE', 'KISS', 'GELATO', 'SUNDAY', 'HONEY']), tries: [] } satisfies Hidden, true), true;
+    if (!mine || needed(own.tries, mine.word) !== undefined) return false;
+    // She gets warmer with every try.
+    const warm = 0.25 + own.tries.length * 0.22;
+    put({ ...own, tries: [...own.tries, Array.from(mine.word, (c) => (Math.random() < warm ? c : pick([...'AEIORSTLN']))).join('')] } satisfies Hidden, true);
+    return true;
+  }
+  if (g.d.g === 'draw') return g.d.setup.first === DEMO.them ? draws(id, moves) : guesses(id, moves);
   if (waitingFor(g, moves, DEMO.me, DEMO.them) !== 'them') return false;
   const t = tableOf(g, moves, DEMO.me, DEMO.them);
   put(t instanceof Quilt ? quilt(t) : t instanceof Four ? four(t) : pairs(t as Pairs));

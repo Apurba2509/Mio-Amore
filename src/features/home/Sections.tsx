@@ -7,7 +7,8 @@ import { MOODS, moodOf, needOf } from '@/content/moods';
 import type { Question } from '@/content/questions';
 import { type Touch, TOUCHES } from '@/content/touches';
 import type { Someone } from '@/data';
-import type { TouchKind } from '@/data/types';
+import type { Photo, TouchKind } from '@/data/types';
+import { usePicture } from '@/features/photos';
 import { buzz } from '@/feel';
 import { ago } from '@/lib/dates';
 import type { KeepName } from '@/paper/keep';
@@ -176,37 +177,52 @@ export const ComingUp = memo(function ComingUp({ list, onOpen, onAdd }: { list: 
 
 export interface OnPage {
   id: string;
-  source: number | { uri: string };
+  photo: Photo;
   caption?: string;
   loved?: boolean;
 }
-export const OnThePage = memo(function OnThePage({ width, prints, title, onLove }: { width: number; prints: OnPage[]; title: string; onLove: (id: string, on: boolean) => void }) {
-  const [away, setAway] = useState<string>();
-  const [a, b] = prints;
-  if (!a) return null;
-  const w = b ? width * 0.5 : width * 0.62;
-  const print = (p: OnPage, size: number, tilt: number) => (
+
+/** A print from your album. Tapped, that same print comes off the page. */
+function Taped({ p, size, tilt, onLove }: { p: OnPage; size: number; tilt: number; onLove: (id: string, on: boolean) => void }) {
+  const t = usePaper();
+  const [away, setAway] = useState(false);
+  const source = usePicture(p.photo.blob) ?? (p.photo.tiny ? { uri: p.photo.tiny } : undefined);
+  // Its place is kept while it is still on its way.
+  if (!source) return <View style={{ width: size, height: size * 1.2, backgroundColor: t.photo, opacity: 0.5, transform: [{ rotate: `${tilt}deg` }] }} />;
+  return (
     <Print
-      source={p.source}
+      source={source}
       caption={p.caption}
       loved={p.loved}
       width={size}
       tilt={tilt}
-      away={away === p.id}
+      away={away}
       onPress={(from) => {
-        setAway(p.id);
-        lift({ source: p.source, caption: p.caption, from, tilt, loved: p.loved, onLove: (on) => onLove(p.id, on), onBack: () => setAway(undefined) });
+        setAway(true);
+        lift({ source, caption: p.caption, from, tilt, loved: p.loved, onLove: (on) => onLove(p.id, on), onBack: () => setAway(false) });
       }}
     />
   );
+}
+
+export const OnThePage = memo(function OnThePage({ width, prints, title, onLove }: { width: number; prints: OnPage[]; title: string; onLove: (id: string, on: boolean) => void }) {
+  const [a, b] = prints;
+  if (!a) return null;
+  const w = b ? width * 0.5 : width * 0.62;
   return (
     <View>
       <Ink kind="h2" style={s.lead}>
         {title}
       </Ink>
       <View style={[s.prints, { height: w * 1.38 }]}>
-        <View style={{ position: 'absolute', left: PAD, top: 16 }}>{print(a, w, -4)}</View>
-        {b ? <View style={{ position: 'absolute', right: PAD - 4, top: 42 }}>{print(b, w * 0.86, 5)}</View> : null}
+        <View style={{ position: 'absolute', left: PAD, top: 16 }}>
+          <Taped key={a.id} p={a} size={w} tilt={-4} onLove={onLove} />
+        </View>
+        {b ? (
+          <View style={{ position: 'absolute', right: PAD - 4, top: 42 }}>
+            <Taped key={b.id} p={b} size={w * 0.86} tilt={5} onLove={onLove} />
+          </View>
+        ) : null}
       </View>
     </View>
   );

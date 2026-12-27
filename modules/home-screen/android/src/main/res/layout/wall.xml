@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A frame with a painted picture in it. The paper behind it stays, whatever happens to the picture. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:tools="http://schemas.android.com/tools"
+  android:id="@android:id/background"
+  android:layout_width="match_parent"
+  android:layout_height="match_parent"
+  android:background="@drawable/wall_paper"
+  android:clipToOutline="true"
+  android:theme="@android:style/Theme.DeviceDefault"
+  tools:targetApi="31">
+
+  <ImageView
+    android:id="@+id/wall_picture"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:contentDescription="@null"
+    android:scaleType="centerCrop"
+    android:src="@drawable/wall_first" />
+
+  <!-- In dark mode the paper lies in the shade. The phone changes this by itself (values-night). -->
+  <FrameLayout
+    android:id="@+id/wall_shade"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/wall_shade" />
+
+  <TextView
+    android:id="@+id/wall_words"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_gravity="bottom"
+    android:background="@color/wall_label"
+    android:gravity="center"
+    android:padding="8dp"
+    android:text="@string/wall_open"
+    android:textColor="@color/wall_ink"
+    android:textSize="13sp"
+    android:visibility="gone" />
+
+  <FrameLayout
+    android:id="@+id/wall_tap"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="?android:attr/selectableItemBackground" />
+
+  <!-- A second place to tap, in the corner where a heart is painted. -->
+  <FrameLayout
+    android:id="@+id/wall_heart"
+    android:layout_width="64dp"
+    android:layout_height="64dp"
+    android:layout_gravity="bottom|end"
+    android:background="?android:attr/selectableItemBackgroundBorderless"
+    android:visibility="gone" />
+</FrameLayout>

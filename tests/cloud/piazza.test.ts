@@ -4,6 +4,7 @@ import { after, afterEach, test } from 'node:test';
 
 import { collection, doc, getDoc, getDocs, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 
+import { inPublic } from '@/data/look';
 import { HandleTaken, Piazza } from '@/data/piazza';
 
 import { couple, LOOK, type Phone, signedUp, switchOff, until } from '../helpers';
@@ -116,4 +117,29 @@ test('the private side stays shut to everybody else, and singles cannot wander i
   const S = await signedUp('Solo');
   await refused(getDocs(collection(S.fs, `profiles/${id}/posts`)), 'a single account cannot read posts');
   await refused(setDoc(doc(S.fs, `follows/nobody_${id}`), { from: 'nobody', to: id, ok: true, at: serverTimestamp() }), 'nor follow');
+});
+
+test('a photo of oneself: only from those who want it out there, found by what they say, and never copied around', async () => {
+  const { C, a, c } = await neighbours(true);
+  const post = await a.post({ ...photo, media: [{ ...photo.media[0], bytes: new Uint8Array(3000) }] });
+  const { uid = '', couple: us } = C.session.state;
+  const face = `data:image/jpeg;base64,${'A'.repeat(20_000)}`;
+  const looks = [inPublic(uid, LOOK, { big: 'large', small: face, out: true }), inPublic(us!.them, LOOK, { big: 'large', small: face })];
+  const mia = new Piazza(C.fs, C.files, () => ({ uid, couple: us!.id, who: 'Mia', name: 'Mia & Luca', look: LOOK, looks }));
+  await mia.saveProfile({ ...(await c.myProfile())!, looks });
+
+  const seen = (await a.profile(us!.id))!;
+  assert.equal(seen.looks[0].face, face);
+  assert.equal(seen.looks[1].face, undefined, 'the other one did not say yes');
+
+  assert.equal((await mia.follow((await mia.profile(post.couple))!)), 'yes');
+  await mia.comment(post, 'that is me');
+  assert.equal((await a.comments(post))[0].look.face, face);
+  const lies = await getDocs(collection(C.fs, `profiles/${post.couple}/posts/${post.id}/comments`));
+  assert.equal('face' in lies.docs[0].data().look, false, 'the comment itself stays small');
+  let news = '';
+  const off = a.onActivity((list) => (news = JSON.stringify(list)));
+  await until(() => news.includes('that is me'), 'they hear about it');
+  off();
+  assert.ok(!news.includes('base64'), 'and so do the news');
 });

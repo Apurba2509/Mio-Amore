@@ -59,6 +59,12 @@ export interface PutOptions {
   by?: Uid;
 }
 
+/**
+ * Which of two versions of the same document counts: the later one. Written in the very same
+ * millisecond, the smaller name decides, so both phones always choose the same.
+ */
+const beats = (a: AnyDoc, b: AnyDoc) => a.up > b.up || (a.up === b.up && a.by < b.by);
+
 export class Store {
   me: Uid = 'me';
   private db: Db;
@@ -183,7 +189,7 @@ export class Store {
     const kinds = new Set<Kind>();
     for (const doc of docs) {
       const mine = this.docs.get(doc.id);
-      if (mine && (mine.up > doc.up || (mine.up === doc.up && mine.by <= doc.by))) continue;
+      if (mine && !beats(doc, mine)) continue;
       this.index(doc);
       this.dirty.delete(doc.id);
       this.persist(doc);
@@ -196,6 +202,19 @@ export class Store {
   }
 
   /* ------------------------------------------------------- sync helpers */
+
+  /** These lie on the server. Where mine is newer, mine is queued to be sent again. True if there is one. */
+  outdated(docs: AnyDoc[], which: (d: AnyDoc) => boolean): boolean {
+    let some = false;
+    for (const doc of docs) {
+      const mine = this.docs.get(doc.id);
+      if (!mine || !beats(mine, doc) || !which(mine)) continue;
+      this.dirty.add(mine.id);
+      this.persist(mine);
+      some = true;
+    }
+    return some;
+  }
 
   dirtyDocs(which: (d: AnyDoc) => boolean): AnyDoc[] {
     const out: AnyDoc[] = [];

@@ -1,4 +1,5 @@
 /** On Home, while the place next to you is empty: your code, and a way to enter theirs. */
+import { useLocalSearchParams } from 'expo-router';
 import { memo } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -46,7 +47,9 @@ export const Seat = memo(function Seat() {
 
 /** Over the page of the pretend couple. Honest, and the way out. */
 export const Pretend = memo(function Pretend() {
+  const { clean } = useLocalSearchParams<{ clean?: string }>();
   const t = usePaper();
+  if (clean && process.env.EXPO_PUBLIC_LAB) return null;
   return (
     <View style={s.note}>
       <View style={[s.strip, { backgroundColor: t.cream.bg }, rest(t, 1)]}>

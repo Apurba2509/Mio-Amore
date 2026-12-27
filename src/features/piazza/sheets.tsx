@@ -3,8 +3,9 @@ import { router } from 'expo-router';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 
-import { blobs, bytesOf, files, outbox, store, useHome, useMe, useSession, useThem } from '@/data';
+import { blobs, identity, outbox, setMe, store, useHome, useMe, useSession, useThem } from '@/data';
 import { type Activity, cleanHandle, type Comment, HANDLE, HandleTaken, type Media, type Post, type Profile } from '@/data/piazza';
+import type { Raw } from '@/data/outbox';
 import { newId } from '@/data/store';
 import type { Photo } from '@/data/types';
 import { SQUARE } from '@/features/out/cards';
@@ -12,15 +13,17 @@ import { choosePhotos, keepPicture } from '@/features/photos';
 import { feel } from '@/feel';
 import { ago, dayOf, longDate } from '@/lib/dates';
 import { burst } from '@/paper/Burst';
-import { Field, LetterPaper, Pick, Shake } from '@/paper/forms';
+import { Face } from '@/paper/Face';
+import { Field, type Give, LetterPaper, Pick, Shake } from '@/paper/forms';
 import { Ink, Label, Press, Print, Stitched, usePaper } from '@/paper/kit';
 import { ask, sheet, slip } from '@/paper/Over';
-import { Portrait } from '@/paper/portrait';
 import { Roll } from '@/paper/Roll';
+import { Sewn } from '@/paper/Sewn';
 
-import { chooseFilm, firstPicture, LONGEST_S, makeReady, type PickedFilm } from './films';
-import { useApi, useAsked, useMyProfile } from './state';
-import { Two } from './Two';
+import { chooseFilm, firstPicture, LONGEST_S, type PickedFilm } from './films';
+import { begin, forgetReady, wontOpen } from './ready';
+import { useApi, useAsked, useMyProfile, usePeople } from './state';
+import { outside, Two } from './Two';
 
 const failed = () => slip({ keep: 'fountain', title: 'The square is out of reach', body: 'No signal, most likely. Try again in a moment.' });
 
@@ -32,7 +35,7 @@ function PageSheet() {
   const me = useMe();
   const them = useThem();
   const since = useHome()?.since ?? dayOf(couple?.at ?? Date.now());
-  const { profile, again } = useMyProfile();
+  const { profile, again, put } = useMyProfile();
   const pair = [me, them].sort((a, b) => ((a.uid ?? '') < (b.uid ?? '') ? -1 : 1));
   const [name, setName] = useState(profile?.name ?? pair.map((p) => p.name).join(' & '));
   const [handle, setHandle] = useState(profile?.handle ?? cleanHandle(pair.map((p) => p.name).join('.and.')));
@@ -49,8 +52,9 @@ function PageSheet() {
     }
     setBusy(true);
     try {
-      await api.saveProfile({ handle, name, bio, looks: pair.map((p) => p.look), open, since: show ? since : undefined });
-      await again();
+      const page = { handle, name: name.trim(), bio: bio.trim(), looks: identity().looks, open, since: show ? since : undefined };
+      await api.saveProfile(page);
+      if (couple) put({ ...page, couple: couple.id, lastPost: profile?.lastPost });
       feel.yay();
       sheet.close();
       if (!profile) burst({ kind: 'confetti' });
@@ -65,11 +69,11 @@ function PageSheet() {
     }
   };
   return (
-    <Roll>
+    <Roll foot={<Label title={busy ? 'One moment' : profile ? 'Save' : 'Open it'} onPress={() => void save()} style={s.main} />}>
       <Ink kind="h1">{profile ? 'Your window' : 'Open a window to the square'}</Ink>
       {!profile ? <Ink soft>Only what you put in it can be seen. Your chat, your album and where you are stay between the two of you.</Ink> : null}
       <View style={s.middle}>
-        <Two profile={{ looks: pair.map((p) => p.look) }} size={96} />
+        <Two profile={{ looks: identity().looks }} size={96} />
       </View>
       <Field kind="h2" value={name} onChangeText={setName} placeholder="your names" maxLength={60} accessibilityLabel="Your names" />
       <Shake n={n}>
@@ -84,7 +88,7 @@ function PageSheet() {
         <Pick label="Keep our date to ourselves" on={!show} onPress={() => setShow(false)} />
         <Pick label={`Show “since ${longDate(since)}”`} on={show} onPress={() => setShow(true)} />
       </View>
-      <Label title={busy ? 'One moment' : profile ? 'Save' : 'Open it'} onPress={() => void save()} style={s.main} />
+      {me.face ? <Sewn label="Show my photo" note="Couples who come by see you. Otherwise they see your otter." on={!!me.face.out} onChange={(out) => setMe({ face: { ...me.face!, out } })} /> : null}
       {profile ? (
         <Stitched
           title="Close the window for good"
@@ -111,54 +115,61 @@ function PostSheet({ photos, film }: { photos: { uri: string; width: number; hei
   const { width } = useWindowDimensions();
   const [text, setText] = useState('');
   const [where, setWhere] = useState<Where>('square');
-  // Made small while you write. When you press the button, it is usually done.
-  const pics = useRef<Promise<(Photo | undefined)[]>>(undefined);
-  const ready = useRef<ReturnType<typeof makeReady>>(undefined);
+  // They have a name from the beginning, and are made small while you write. When you press the
+  // button this is usually done. If not, the post is in the feed all the same.
+  const [raws] = useState((): Raw[] => (film ? [{ uri: film.uri, w: film.width, h: film.height, ms: film.ms }] : photos.map((p) => ({ uri: p.uri, w: p.width, h: p.height }))));
+  const [ids] = useState(() => raws.map(() => `${newId()}_${film ? 'mp4' : 'jpg'}`));
   const [cover, setCover] = useState<string>();
+  const covered = useRef<Promise<Photo | undefined>>(undefined);
+  const posted = useRef(false);
   useEffect(() => {
-    pics.current ??= Promise.all(photos.map((p) => keepPicture(p.uri, p.width, p.height, false).catch(() => undefined)));
-    if (film && !ready.current) {
-      ready.current = makeReady(film);
-      ready.current.catch(() => {});
-      void firstPicture(film).then(setCover);
-    }
-  }, [film, photos]);
+    raws.forEach((r, i) => void begin(ids[i], r, !!film).catch(() => {}));
+    if (film) covered.current ??= firstPicture(film).then((uri) => {
+      setCover(uri);
+      return uri ? keepPicture(uri, film.width, film.height, { ours: false }) : undefined;
+    }).catch(() => undefined);
+    return () => {
+      if (!posted.current) forgetReady(ids);
+    };
+  }, [film, ids, raws]);
 
-  const media = (p: Photo): Media => ({ id: p.blob, w: p.w, h: p.h, ...(p.tiny ? { tiny: p.tiny } : {}) });
   const go = async () => {
+    posted.current = true;
     feel.send();
     sheet.close();
-    try {
-      if (film) {
-        const f = await ready.current!;
-        const id = `${newId()}_mp4`;
-        await files.write(id, await bytesOf(f.uri));
-        const c = cover ? await keepPicture(cover, f.width, f.height, false).catch(() => undefined) : undefined;
-        outbox.add({ t: 'video', media: [{ id, w: f.width, h: f.height }], cover: c && media(c), ms: film.ms, text: text.trim(), by: uid });
-        return;
-      }
-      const done = (await pics.current!).filter((p): p is Photo => !!p);
-      if (!done.length) throw new Error('nothing');
-      if (where !== 'album') outbox.add({ t: 'photo', media: done.slice(0, 6).map(media), text: text.trim(), by: uid });
-      if (where !== 'square') blobs.resend(done.map((p) => p.blob));
-      if (where !== 'square') store.put('memory', { note: text.trim() || undefined, day: dayOf(), photos: done, tape: 0 });
-    } catch (e) {
-      console.warn('posting', e);
-      feel.oops();
-      slip({ keep: 'camera', title: 'This one would not open', body: 'Try another one.' });
+    const said = { text: text.trim(), by: uid };
+    const media = ids.map((id, i): Media => ({ id, w: raws[i].w, h: raws[i].h }));
+    if (film) {
+      const c = await covered.current;
+      outbox.add({ t: 'video', media, cover: c && { id: c.blob, w: c.w, h: c.h, ...(c.tiny ? { tiny: c.tiny } : {}) }, ms: film.ms, ...said, raw: raws });
+      return;
     }
+    if (where !== 'album') outbox.add({ t: 'photo', media, ...said, raw: raws });
+    if (where === 'square') return;
+    const made = (await Promise.all(ids.map((id, i) => begin(id, raws[i], false).catch(() => undefined)))).filter((m): m is Media => !!m);
+    if (!made.length) return where === 'album' ? wontOpen() : undefined;
+    blobs.resend(made.map((m) => m.id));
+    store.put('memory', { note: said.text || undefined, day: dayOf(), photos: made.map(({ id, ...m }) => ({ blob: id, ...m })), tape: 0 });
   };
   const w = Math.min(150, (Math.min(width, 560) - 60) / 2.4);
   return (
-    <Roll>
-      <Ink kind="h1">{film ? 'A short film' : 'For the square'}</Ink>
+    <Roll
+      foot={
+        <>
+          <Label title={where === 'album' ? 'Into the album' : 'Put it in the window'} onPress={() => void go()} style={s.main} />
+          <Ink kind="small" faint center>
+            It travels by itself. You can go on, or close the app.
+          </Ink>
+        </>
+      }>
+      <Ink kind="h1">{film ? 'A short film' : where === 'album' ? 'For the two of us' : 'For the square'}</Ink>
       {photos.length ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.scroll} contentContainerStyle={s.strip}>
           {photos.map((p, i) => <Print key={p.uri} source={{ uri: p.uri }} width={w} ratio={Math.max(0.74, Math.min(1.45, p.width / p.height))} tilt={(i % 3) * 2.4 - 2.4} />)}
         </ScrollView>
       ) : null}
       {film ? (
-        <View style={s.film}>{cover ? <Print source={{ uri: cover }} width={w} ratio={Math.max(0.6, Math.min(1.6, film.width / film.height))} tilt={-1.6} caption={`${Math.max(1, Math.round(film.ms / 1000))} seconds`} /> : null}</View>
+        <View style={s.film}><Print source={cover ? { uri: cover } : undefined} width={w} ratio={Math.max(0.6, Math.min(1.6, film.width / film.height))} tilt={-1.6} caption={`${Math.max(1, Math.round(film.ms / 1000))} seconds`} /></View>
       ) : null}
       <LetterPaper value={text} onChange={setText} placeholder="say something about it" max={600} />
       {film ? null : (
@@ -168,10 +179,6 @@ function PostSheet({ photos, film }: { photos: { uri: string; width: number; hei
           <Pick label={`Only for ${them.name} and me`} on={where === 'album'} onPress={() => setWhere('album')} />
         </View>
       )}
-      <Label title={where === 'album' ? 'Into the album' : 'Put it in the window'} onPress={() => void go()} style={s.main} />
-      <Ink kind="small" faint center>
-        It travels by itself. You can go on, or close the app.
-      </Ink>
     </Roll>
   );
 }
@@ -193,18 +200,18 @@ function CommentsSheet({ post }: { post: Post }) {
   const { uid, couple } = useSession();
   const { data, state, setData } = useAsked(api && (() => api.comments(post)), [api, post.id]);
   const [text, setText] = useState('');
-  const send = async () => {
-    const v = text.trim();
+  const give = useRef<Give>(null);
+  const send = (words: string) => {
+    const v = words.trim();
     if (!v || !api) return;
     setText('');
-    feel.send();
-    try {
-      const c = await api.comment(post, v);
-      setData((all) => [...(all ?? []), c]);
-    } catch {
-      setText(v);
-      failed();
-    }
+    return () => {
+      feel.send();
+      api.comment(post, v).then((c) => setData((all) => [...(all ?? []), c]), () => {
+        setText(v);
+        failed();
+      });
+    };
   };
   const hold = async (c: Comment) => {
     const may = c.by === uid || post.couple === couple?.id;
@@ -222,7 +229,7 @@ function CommentsSheet({ post }: { post: Post }) {
       <Ink kind="h2">What people say</Ink>
       {data?.map((c) => (
         <Press key={c.id} label={`${c.who}: ${c.text}`} onPress={() => void hold(c)} style={s.said}>
-          <Portrait cast={{ ...c.look, eyes: 'dot', mouth: 'w', blush: 1 }} size={38} crop="face" />
+          <Face who={outside(c.look)} size={38} tilt={-3} />
           <View style={s.fill}>
             <Ink kind="small" soft>
               {c.who}, {ago(c.at)}
@@ -232,8 +239,8 @@ function CommentsSheet({ post }: { post: Post }) {
         </Press>
       ))}
       {state === 'ok' && !data?.length ? <Ink soft>Nobody has said anything yet.</Ink> : state === 'failed' ? <Ink soft>No signal right now.</Ink> : null}
-      <Field kind="h2" value={text} onChangeText={setText} placeholder="something kind" maxLength={300} accessibilityLabel="Say something kind" returnKeyType="send" onSubmitEditing={() => void send()} style={{ color: t.ink }} />
-      <Label small title="Say it" onPress={() => void send()} style={s.main} />
+      <Field give={give} kind="h2" value={text} onChangeText={setText} placeholder="something kind" maxLength={300} accessibilityLabel="Say something kind" returnKeyType="send" onEnter={send} style={{ color: t.ink }} />
+      <Label small title="Say it" onPress={() => give.current?.(send)} style={s.main} />
     </Roll>
   );
 }
@@ -299,14 +306,14 @@ function FindSheet() {
   const [text, setText] = useState('');
   const [hit, setHit] = useState<Profile | null>();
   const open = useAsked(api && (() => api.discover()), [api]);
-  const look = async () => {
-    if (!text.trim() || !api) return;
-    setHit(await api.byHandle(text).then((p) => p ?? null, () => undefined));
+  const look = async (who = text) => {
+    if (!who.trim() || !api) return;
+    setHit(await api.byHandle(who).then((p) => p ?? null, () => undefined));
   };
   return (
     <Roll>
       <Ink kind="h1">Whose window?</Ink>
-      <Field value={text} onChangeText={(v) => { setText(v); setHit(undefined); }} placeholder="@their.name" autoCapitalize="none" autoCorrect={false} returnKeyType="search" onSubmitEditing={() => void look()} accessibilityLabel="Short name of a couple" />
+      <Field value={text} onChangeText={(v) => { setText(v); setHit(undefined); }} placeholder="@their.name" autoCapitalize="none" autoCorrect={false} returnKeyType="search" onEnter={(x) => void look(x)} accessibilityLabel="Short name of a couple" />
       <Label small title="Look" onPress={() => void look()} style={s.main} />
       {hit ? <CoupleLine p={hit} /> : hit === null ? <Ink soft>Nobody has that name. Is there a dot in it?</Ink> : null}
       {open.data?.length ? (
@@ -325,6 +332,7 @@ export const openFind = () => sheet.open(<FindSheet />);
 function NewsSheet({ list }: { list: Activity[] }) {
   const api = useApi();
   const wait = useAsked(api && (() => api.followers().then((f) => f.filter((x) => !x.ok))), [api]);
+  const people = usePeople([...new Set(list.map((a) => a.from))]);
   return (
     <Roll>
       <Ink kind="h1">At your window</Ink>
@@ -352,7 +360,7 @@ function NewsSheet({ list }: { list: Activity[] }) {
       ))}
       {list.filter((a) => a.k !== 'ask').map((a) => (
         <Press key={a.id} label={`${a.who} ${SQUARE[a.k](a)}`} onPress={() => { sheet.close(); router.push(`/couple/${a.from}`); }} style={s.said}>
-          <Two profile={{ looks: a.looks }} size={38} />
+          <Two profile={people.get(a.from) ?? { looks: a.looks }} size={38} />
           <View style={s.fill}>
             <Ink>
               <Ink kind="bold">{a.who}</Ink> {SQUARE[a.k](a)}
@@ -363,7 +371,7 @@ function NewsSheet({ list }: { list: Activity[] }) {
           </View>
         </Press>
       ))}
-      {!list.length && !wait.data?.length ? <Ink soft>Quiet so far. That is allowed.</Ink> : null}
+      {!list.some((a) => a.k !== 'ask') && !wait.data?.length ? <Ink soft>{list.length ? 'That was everybody.' : 'Quiet so far. That is allowed.'}</Ink> : null}
     </Roll>
   );
 }

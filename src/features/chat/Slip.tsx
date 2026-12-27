@@ -7,10 +7,11 @@ import Svg, { Path } from 'react-native-svg';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import type { Someone } from '@/data';
-import { usePicture } from '@/features/photos';
 import { FACES } from '@/features/home/casting';
+import { usePicture } from '@/features/photos';
 import { buzz, feel } from '@/feel';
 import { clock, dayOf, relativeDay } from '@/lib/dates';
+import { Face } from '@/paper/Face';
 import { KEEP, type KeepName } from '@/paper/keep';
 import { Fibre, Ink, Keep, Print, usePaper } from '@/paper/kit';
 import { lift } from '@/paper/Lift';
@@ -18,6 +19,7 @@ import { Portrait } from '@/paper/portrait';
 import type { CardName } from '@/paper/theme';
 import { SPRING } from '@/theme';
 
+import { rawPhoto } from './develop';
 import { InkView } from './Ink';
 import { reactOf } from './look';
 import { bigEmoji, gist, type Row } from './rows';
@@ -99,7 +101,7 @@ function Folded({ text, mine }: { text: string; mine: boolean }) {
 
 function Photo({ row, caption, width }: { row: Extract<Row, { t: 'msg' }>; caption?: string; width: number }) {
   const { photo } = row.m.d;
-  const source = usePicture(photo?.blob);
+  const source = usePicture(photo?.blob || undefined) ?? rawPhoto(row.id);
   const [away, setAway] = useState(false);
   const ratio = Math.max(0.72, Math.min(1.5, (photo?.w ?? 1) / (photo?.h ?? 1)));
   const tilt = lean(row.id) * 3;
@@ -145,7 +147,8 @@ export interface SlipProps {
   width: number;
   /** Held: gets the place it lies in. */
   onHold?: (row: SlipProps['row'], at: { x: number; y: number; w: number; h: number }) => void;
-  onLove?: (row: SlipProps['row']) => void;
+  /** `at`: the middle of the message on the screen. */
+  onLove?: (row: SlipProps['row'], at: { x: number; y: number }) => void;
   onAnswer?: (row: SlipProps['row']) => void;
   onQuote?: (id: string) => void;
 }
@@ -160,7 +163,11 @@ export function SlipBody({ row, me, them, mine, theirs, width, onQuote }: SlipPr
   const re = d.re ? <Quote of={row.re} name={!row.re ? '' : row.re.by === me.uid ? me.name : them.name} color={c.ink} /> : null;
   const slip = (children: ReactNode, tall: number, pad = true) => (
     <View style={[s.slip, { flexDirection: row.mine ? 'row' : 'row-reverse', maxWidth: most, transform: [{ rotate: `${lean(row.id)}deg` }] }]}>
-      <View style={[s.paper, pad && s.pad, { backgroundColor: c.bg, boxShadow: `0px 2px 5px rgba(${t.shade},${t.night ? 0.42 : 0.14})` }]}>
+      {/* Two hard edges instead of a blur. A phone works a blur out again for every slip in every
+          picture while one scrolls, and with a page full of them that halved the speed. */}
+      <View style={[s.cast, s.far, row.mine ? s.tornRight : s.tornLeft, { backgroundColor: `rgba(${t.shade},${t.night ? 0.22 : 0.06})` }]} />
+      <View style={[s.cast, s.near, row.mine ? s.tornRight : s.tornLeft, { backgroundColor: `rgba(${t.shade},${t.night ? 0.3 : 0.1})` }]} />
+      <View style={[s.paper, pad && s.pad, { backgroundColor: c.bg }]}>
         <View style={s.under}>
           <Fibre card strength={0.75} />
         </View>
@@ -203,7 +210,9 @@ export const Slip = memo(function Slip(p: SlipProps) {
   const pulled = useSharedValue(false);
   const still = useReducedMotion();
   // The list uses its rows again for other messages. Nothing of the last one may stick.
-  const born = useSharedValue(1);
+  // A new one is invisible from its very first picture on. Otherwise it is seen, gone, and seen again.
+  const [unborn] = useState(() => !still && Date.now() - row.m.at <= 1500);
+  const born = useSharedValue(unborn ? 0 : 1);
   useEffect(() => {
     x.set(0);
     press.set(0);
@@ -216,7 +225,7 @@ export const Slip = memo(function Slip(p: SlipProps) {
     buzz('medium');
     box.current?.measureInWindow((bx, by, w, h) => onHold?.(row, { x: bx, y: by, w, h }));
   };
-  const love = () => onLove?.(row);
+  const love = () => box.current?.measureInWindow((bx, by, w, h) => onLove?.(row, { x: bx + w / 2, y: by + h / 2 }));
   const answer = () => onAnswer?.(row);
   const pan = usePanGesture({
     activeOffsetX: 16,
@@ -307,7 +316,7 @@ export const Slip = memo(function Slip(p: SlipProps) {
               {clock(row.m.at)}
             </Ink>
           ) : null}
-          {row.seen ? <Portrait cast={{ ...them.look, eyes: 'dot', mouth: 'w', blush: 1 }} size={20} crop="face" /> : null}
+          {row.seen ? <Face who={them} size={20} /> : null}
         </View>
       ) : null}
     </View>
@@ -320,6 +329,12 @@ const s = StyleSheet.create({
   line: { paddingHorizontal: 14 },
   slip: { alignItems: 'stretch' },
   paper: { borderRadius: 3, flexShrink: 1 },
+  cast: { position: 'absolute', borderRadius: 3 },
+  far: { top: 4, bottom: -2.6 },
+  near: { top: 4, bottom: -1.2 },
+  // It ends before the torn side does. The holes in the paper would show it.
+  tornRight: { left: 0.4, right: 9 },
+  tornLeft: { left: 9, right: 0.4 },
   pad: { paddingHorizontal: 13, paddingTop: 7, paddingBottom: 9 },
   under: { ...StyleSheet.absoluteFill, overflow: 'hidden', borderRadius: 3, pointerEvents: 'none' },
   torn: { width: 8, overflow: 'hidden', marginLeft: -0.6 },

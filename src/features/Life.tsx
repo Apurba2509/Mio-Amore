@@ -1,18 +1,34 @@
 /** Runs for as long as the app is open, whichever page it opened on: waking up, being here, hearing what arrives. */
-import { type Href, router } from 'expo-router';
-import { useEffect } from 'react';
+import { type Href, router, usePathname } from 'expo-router';
+import { useEffect, useRef } from 'react';
 import { AppState, Linking } from 'react-native';
+import { KeyboardController } from 'react-native-keyboard-controller';
 
 import { kv, outbox, session, themNow, useSession } from '@/data';
 import { playAmore } from '@/demo/partner';
 import { openSquare } from '@/demo/square';
-import { ask, sheet, slip } from '@/paper/Over';
+import { ask, isOpen, sheet, slip } from '@/paper/Over';
+import { isCovered } from '@/scene/clock';
 
 import { useArrivals } from './arrivals';
-import { refreshWidgets } from './out/hang';
+import { developRest } from './chat/develop';
+import { forgetOutside } from './forget';
+import { useMissedLinks } from './links';
+import { stopIfOver } from './map/spots';
+import { stayInTouch } from './online';
+import { refreshWidgets, sendKisses } from './out/hang';
 import { askThePhone, mayRemind, onTapped, putAway } from './out/ring';
 import { keepWaking, openTheDoor } from './out/wake';
 import { askAboutKeys } from './you/keys';
+
+/** "Not now" is not "never": after two weeks it asks once more. Then the switch in your room is the place for it. */
+const askedToRing = () => {
+  const [n = 0, at = 0] = (kv.get('may-ring') ?? '').split('|').map(Number);
+  return { n, soon: n > 1 || Date.now() - (at || 0) < 14 * 86_400_000 };
+};
+
+/** Where a question may come up by itself. */
+const ROOMS = ['/', '/together', '/memories', '/piazza'];
 
 export function Life() {
   const { couple, demo, handoffAsked, handoffWaiting, status } = useSession();
@@ -24,13 +40,20 @@ export function Life() {
     const stop = [playAmore(), openSquare()];
     return () => stop.forEach((f) => f?.());
   }, [demo]);
-  // Posts that did not get away last time.
+  // Posts and photos that did not get away last time.
   useEffect(() => {
     if (!couple) return;
-    void outbox.run();
-    const sub = AppState.addEventListener('change', (s) => s === 'active' && void outbox.run());
+    // Closed before a film was made small: only then is the part needed that can do it.
+    const rest = async () => {
+      if (outbox.list().some((p) => p.raw)) await import('./piazza/ready');
+      await outbox.run();
+    };
+    void rest();
+    void developRest();
+    const sub = AppState.addEventListener('change', (s) => s === 'active' && void rest());
     return () => sub.remove();
   }, [couple]);
+  useEffect(() => (status === 'in' && !demo ? stayInTouch() : undefined), [demo, status]);
   useEffect(() => {
     if (!handoffAsked) return;
     const t = setTimeout(() => void askAboutKeys(themNow().name), 1200);
@@ -50,25 +73,44 @@ export function Life() {
     void keepWaking().catch(() => {});
     void openTheDoor().catch(() => {});
     void putAway();
+    sendKisses();
     const sub = AppState.addEventListener('change', (s) => {
-      if (s === 'active') void putAway();
+      if (s === 'active') {
+        void putAway();
+        sendKisses();
+      }
       else if (s === 'background') void refreshWidgets();
     });
     return () => sub.remove();
   }, [demo, status]);
   useEffect(() => {
-    if (status === 'out') void refreshWidgets();
-  }, [status]);
-  // Asked once, when there is somebody to hear from. Not on the first screen, before anybody knows why.
+    if (status === 'out') void forgetOutside();
+    // Where I am was meant for one person. Parted, or paired with somebody else: nobody sees it until I say so again.
+    else if (status === 'in' && !demo) void stopIfOver();
+  }, [couple?.id, demo, status]);
+  // Asked when there is somebody to hear from. Not on the first screen, before anybody knows why,
+  // and never into the middle of something. It counts when it was answered, not when it was shown:
+  // a phone call can come in between, and then nobody would ever hear from their person.
+  const path = usePathname();
+  const where = useRef(path);
   useEffect(() => {
-    if (status !== 'in' || demo || !couple || kv.get('may-ring')) return;
-    const t = setTimeout(async () => {
+    where.current = path;
+  }, [path]);
+  useEffect(() => {
+    if (status !== 'in' || demo || !couple || askedToRing().soon) return;
+    const calm = () => AppState.currentState === 'active' && ROOMS.includes(where.current) && !isCovered() && !isOpen() && !KeyboardController.isVisible();
+    let quiet = 0;
+    const t = setInterval(async () => {
+      quiet = calm() ? quiet + 1 : 0;
+      if (Date.now() < from || quiet < 3) return;
+      clearInterval(t);
       if (await mayRemind()) return;
-      kv.set('may-ring', '1');
       const yes = await ask({ keep: 'letter', title: `Shall I ring when ${themNow().name} writes?`, body: 'For messages, kisses and letters. At night only a whisper. You can change all of it in your room.', yes: 'Yes please', no: 'Not now' });
+      kv.set('may-ring', `${askedToRing().n + 1}|${Date.now()}`);
       if (yes && (await askThePhone())) await openTheDoor().catch(() => {});
-    }, 40_000);
-    return () => clearTimeout(t);
+    }, 2000);
+    const from = Date.now() + 30_000;
+    return () => clearInterval(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [couple?.id, demo, status]);
   // Whatever lay open belongs to the page you were on.
@@ -83,6 +125,7 @@ export function Life() {
       tap();
     };
   }, []);
+  useMissedLinks();
   useArrivals();
   return null;
 }

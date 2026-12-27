@@ -1,11 +1,11 @@
 /** The two of you, talking. */
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
-import { Redirect } from 'expo-router';
+import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, type ScrollViewProps, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { KeyboardChatScrollView, type KeyboardChatScrollViewRef, KeyboardStickyView } from 'react-native-keyboard-controller';
-import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeOut, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
@@ -15,12 +15,14 @@ import { Composer } from '@/features/chat/Composer';
 import { papers } from '@/features/chat/look';
 import { type Holding, Menu } from '@/features/chat/Menu';
 import { type Msg, type Row, rowsOf } from '@/features/chat/rows';
+import { asMessage, useRolls } from '@/features/chat/develop';
 import { onSent, reactTo, say } from '@/features/chat/send';
 import { Slip, type SlipProps } from '@/features/chat/Slip';
 import { Strung, whereabouts } from '@/features/chat/Strung';
 import { hush, thenPlay } from '@/features/chat/voice-box';
 import { Writing } from '@/features/chat/Writing';
 import { feel } from '@/feel';
+import { useArrived } from '@/lib/arrived';
 import { relativeDay } from '@/lib/dates';
 import { burst } from '@/paper/Burst';
 import { Fibre, Ink, Keep, Press, rest, usePaper } from '@/paper/kit';
@@ -50,6 +52,7 @@ export default function Chat() {
   const me = useMe();
   const them = useThem();
   const all = useList('msg');
+  const rolls = useRolls();
   const reacts = useList('react');
   const wrapped = useList('gift');
   const theirSeen = useDoc('seen', them.uid && `seen:${them.uid}`)?.d.upTo ?? 0;
@@ -59,15 +62,15 @@ export default function Chat() {
   /* --------------------------------------------------------------- the page */
   const [many, setMany] = useState(PAGE);
   const rows = useMemo(
-    () => rowsOf(all.slice(-many), reacts, uid, theirSeen, (id) => store.get<'msg'>(id), (id) => wrapped.find((g) => g.d.of === id)?.d.opens),
-    [all, many, reacts, theirSeen, uid, wrapped],
+    () => rowsOf([...all.slice(-many), ...rolls.filter((r) => r.by === uid && !store.get(r.id)).map(asMessage)], reacts, uid, theirSeen, (id) => store.get<'msg'>(id), (id) => wrapped.find((g) => g.d.of === id)?.d.opens),
+    [all, many, reacts, rolls, theirSeen, uid, wrapped],
   );
   const list = useRef<FlashListRef<Row>>(null);
   const paper = useMemo(() => papers(me.look.dye, them.look.dye), [me.look.dye, them.look.dye]);
 
   /** Down to the newest. More than once, because a photo only knows how tall it is a moment later. */
   const settle = useCallback(() => {
-    const later = [50, 240, 560].map((ms) => setTimeout(() => void list.current?.scrollToEnd({ animated: true }), ms));
+    const later = [30, 220, 560].map((ms) => setTimeout(() => void list.current?.scrollToEnd({ animated: true }), ms));
     return () => later.forEach(clearTimeout);
   }, []);
   const atEnd = useRef(true);
@@ -75,8 +78,9 @@ export default function Chat() {
   /* ------------------------------------------------------ what comes and goes */
   const [sent, setSent] = useState(0);
   const [came, setCame] = useState(0);
-  useEffect(() => onSent(() => {
-    setSent((n) => n + 1);
+  useEffect(() => onSent((left) => {
+    // What is kept for later does not run along the string yet.
+    if (left) setSent((n) => n + 1);
     // Wherever I was reading, my own words bring me back down.
     settle();
   }), [settle]);
@@ -112,13 +116,13 @@ export default function Chat() {
   const [holding, setHolding] = useState<Holding>();
   const base = useMemo(() => ({ me, them, mine: paper.mine, theirs: paper.theirs, width }), [me, paper, them, width]);
   const onHold = useCallback((row: SlipProps['row'], at: Holding['at']) => setHolding({ ...base, row, at }), [base]);
-  const onLove = useCallback((row: SlipProps['row']) => {
+  const onLove = useCallback((row: SlipProps['row'], at: { x: number; y: number }) => {
     if (row.m.me) return;
     if (reactTo(row.id, 'heart')) {
       feel.kiss();
-      burst({ kind: 'hearts', x: row.mine ? width * 0.72 : width * 0.28, n: 6 });
+      burst({ kind: 'hearts', ...at, n: 6 });
     } else feel.tick();
-  }, [width]);
+  }, []);
   const answer = useCallback((row: SlipProps['row']) => !row.m.me && setRe(row.m), []);
   const onQuote = useCallback((id: string) => {
     const i = rows.findIndex((r) => r.id === id);
@@ -127,13 +131,55 @@ export default function Chat() {
   const render = useCallback(({ item }: { item: Row }) => (item.t === 'day' ? <DayMark day={item.day} /> : <Slip {...base} row={item} onHold={onHold} onLove={onLove} onAnswer={answer} onQuote={onQuote} />), [answer, base, onHold, onLove, onQuote]);
 
   /* ---------------------------------------------------------- how it moves */
-  const [strip, setStrip] = useState(60 + inset.bottom);
+  // As tall as the strip to write on is with one line in it.
+  const [strip, setStrip] = useState(64 + Math.max(inset.bottom, 8));
+  // The list first draws with guessed heights and then moves everything into place. That is not for anybody to see.
+  const placed = useSharedValue(0);
   const [low, setLow] = useState(true);
+  const laid = useRef(false);
+  const onPlaced = useCallback(() => {
+    if (laid.current) return;
+    laid.current = true;
+    // For its first tenth of a second the list puts itself where it guessed the end to be. Then it
+    // is our turn: only now is it known how tall the last ones are, photos above all.
+    const down = () => {
+      if (!atEnd.current) return;
+      setLow(true);
+      void list.current?.scrollToEnd({ animated: false });
+    };
+    setTimeout(() => {
+      atEnd.current = true;
+      down();
+    }, 110);
+    setTimeout(down, 320);
+    placed.set(withDelay(130, withTiming(1, { duration: 140 })));
+  }, [placed]);
+  const listed = useAnimatedStyle(() => ({ opacity: placed.get() }));
+  const arrived = useArrived();
+  const some = arrived && rows.length > 0;
+  useEffect(() => {
+    if (!some) return;
+    // Whatever happens, nobody waits longer than this for their words.
+    const f = setTimeout(onPlaced, 700);
+    return () => clearTimeout(f);
+  }, [onPlaced, some]);
   const under = useRef(inset.bottom);
   under.current = Math.max(inset.bottom, 8);
   const Scroll = useMemo(() => function ChatScroll({ ref, ...p }: ScrollViewProps & { ref?: React.Ref<KeyboardChatScrollViewRef> }) {
     return <KeyboardChatScrollView ref={ref} {...p} offset={under.current} keyboardLiftBehavior="always" />;
   }, []);
+
+  // "Write back" on a notification leads here. The keyboard comes when the page lies still, and never over a lock.
+  const { write } = useLocalSearchParams<{ write?: string }>();
+  const [pen, setPen] = useState(0);
+  useEffect(() => {
+    if (!write || !awake || !arrived) return;
+    const f = setTimeout(() => {
+      setPen((n) => n + 1);
+      router.setParams({ write: undefined });
+    }, 420);
+    return () => clearTimeout(f);
+  }, [arrived, awake, write]);
 
   const { writing } = whereabouts(them, live);
   // The scrap with their pencil appears under the last message: make room for it.
@@ -148,14 +194,18 @@ export default function Chat() {
       <Strung them={them} sent={sent} came={came} />
       <View style={s.fill}>
         {rows.length ? (
-          <FlashList
+          <Animated.View style={[s.fill, listed]}>
+          {arrived ? <FlashList
+            onLoad={onPlaced}
             ref={list}
             data={rows}
             renderItem={render}
             keyExtractor={(r) => r.id}
             getItemType={(r) => (r.t === 'day' ? 'day' : r.m.d.t)}
             renderScrollComponent={Scroll as never}
-            maintainVisibleContentPosition={{ startRenderingFromBottom: true, autoscrollToBottomThreshold: 0.2 }}
+            // It starts at the newest. Following a new one is our own business (settle): the list itself
+            // would jump by a guessed height first and correct itself in front of everybody.
+            maintainVisibleContentPosition={{ startRenderingFromBottom: true }}
             onStartReached={() => many < all.length && setMany((n) => n + PAGE)}
             onStartReachedThreshold={0.6}
             onScroll={(e) => {
@@ -170,7 +220,8 @@ export default function Chat() {
             showsVerticalScrollIndicator={false}
             contentContainerStyle={{ paddingTop: 34, paddingBottom: strip + 14 }}
             ListFooterComponent={<Writing on={writing} tone={paper.theirs} />}
-          />
+          /> : null}
+          </Animated.View>
         ) : (
           <View style={[s.empty, { paddingBottom: strip }]}>
             <Keep name="tins" size={210} />
@@ -203,7 +254,7 @@ export default function Chat() {
         )}
       </View>
       <KeyboardStickyView offset={{ closed: 0, opened: Math.max(inset.bottom, 8) - 6 }} style={s.stick}>
-        <Composer me={me} them={them} re={re} onRe={setRe} onHeight={setStrip} />
+        <Composer me={me} them={them} re={re} pen={pen} onRe={setRe} onHeight={setStrip} />
       </KeyboardStickyView>
       {holding ? <Menu holding={holding} onClose={() => setHolding(undefined)} onAnswer={answer} /> : null}
     </View>

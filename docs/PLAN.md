@@ -12,39 +12,44 @@ accounts), **seen in the browser**, **tested** (automatic tests only), **built**
 
 | Asked for | Status |
 | --- | --- |
-| iPhone and Android from one React Native project | Android **seen** on an emulator, never on a real phone. iPhone: code is there, **never run** |
-| Sign up, get a code, partner enters it, a couple | **Seen on Android**, with the celebration on both sides. Signing in on a new phone too |
+| iPhone and Android from one React Native project | Android **seen** on an emulator, a real phone is next. iPhone: **set aside** by Apurba on 27 December 2026. The code is there and stays, nobody has ever run it |
+| Sign up, get a code, partner enters it, a couple | **Seen on Android**, with the celebration on both sides. Signing out and in again: everything goes, and everything comes back |
 | Optional login | **Seen**: "Just look around", or an account on this phone only that becomes real later |
 | Her name added later | "Amore" until then: `partnerFallback` in `brand.json` |
-| Texts | **Seen on Android**: text, photos both ways, voice, drawer. Stickers, drawings, folded notes, reactions, replies: **seen in the browser**. Messages for later: **built** |
-| Cute moments | Album and letters **seen in the browser** and opened on Android. Writing a letter, adding a memory by hand: **built** |
+| Texts | **Seen on Android**: text, photos both ways, voice, drawer, "Write back" from a notification, writing without a signal (it arrives about 3 seconds after the signal is back). Stickers, folded notes, reactions, replies: **seen in the browser**. Messages for later: written and put aside **on Android**, arriving on time is **tested** |
+| Cute moments | **Seen on Android**: album, letters that unfold, a note for the other one's home screen, kisses with the app closed |
 | Live map, both walking, distance, time, the way | **Seen on Android**: real streets, both faces, on foot and by car, also with the app put away |
-| Mini games | Quilt **seen in the browser**. Pompoms, faces, draw and guess, know me: rules **tested**, boards **built** |
+| Mini games | All seven **seen on Android**, played to the end against a second account, live. Fingertips too |
+| Games through the server, each on their own phone | **Seen on Android**, and **tested**: every game between two accounts, played as fast as they can, both writing at once, one going away and coming back |
+| "What is it?" as one knows it from Scribble | **Seen on Android**: 160 single words, three to choose from, 90 seconds, a letter or two that show up, a line to talk, "so close!" |
+| Short instructions for every game | **Seen on Android**: the first time by themselves, later behind the "?" |
 | Small Instagram: photos, films, following couples | **Seen on Android**: window, film made small and posted in the background. Following, asking, blocking: **tested**, and seen with the pretend couples |
-| Meticulously designed notifications | **Seen on Android**, with their otter's face, quiet at night, kiss back. Within about 15 minutes; within seconds only after docs/SETUP.md step 3 |
-| Home-screen widgets | Days and countdown **seen on Android**. Mood and photo: pictures seen, not hung up. iPhone: **built** |
-| Days and years together | **Seen on Android** |
-| Dates, countdowns on widgets and in notifications | **Seen** on Home, widget and in a notification. The planned morning reminders: **tested**, not yet watched arriving |
-| For both, only me, or a surprise | Dates, letters, photos: **tested**. The choice when posting to the square: **built** |
+| Meticulously designed notifications | **Seen on Android**, with their otter's face or their photo, quiet at night, kiss back, write back. Within about 15 minutes; within seconds only after docs/SETUP.md step 3 |
+| Home-screen widgets | All six **seen on Android** in every situation listed in `src/features/out/README.md`. iPhone: **built** |
+| Days and years together | **Seen on Android**, also at midnight with the app closed |
+| Dates, countdowns on widgets and in notifications | **Seen** on Home, widget and in a notification. A planned reminder rang with the app closed; Android may be up to an hour late with it |
+| For both, only me, or a surprise | Dates, letters, photos: **tested**. The choice when posting to the square: **seen on Android** |
+| Own photo instead of the otter | **Seen on Android**, everywhere a face is shown |
 | No AI look, crafted | A rule for every screen: docs/DESIGN.md |
-| Smooth, familiar to our generation | Home measured on Android: 57 frames a second scrolling. The newer rooms have **not been measured** |
-| Uploading never feels like waiting | **Seen on Android**: a post is in the feed at once and went on by itself after the app was replaced |
-| Documentation for other AI models | This folder, AGENTS.md, and a README in `src/features/out` |
+| Smooth, familiar to our generation | Measured on the emulator, frames a second while scrolling: Home 51, chat 53 to 58, album 57, Together 50, the gelato game 55. A real phone is next |
+| Small phones | **Seen on Android** at 360 points wide: the rooms, and the long sheets, where the main button always stays in sight |
+| Uploading never feels like waiting | **Seen on Android**: a photo lies in the chat at once, a post is in the feed at once and goes on by itself with the app closed |
+| Production ready: Firebase, Expo, git | Firebase: accounts, database in Mumbai and rules are live, the Android app is registered. Expo: project, recipe for the stores (`eas.json`) and settings are there, no build has been made there yet. Git: a fresh copy installs from zero and passes every check, and GitHub repeats them after every push |
+| Going away again | Signing out and erasing the account: **seen on Android**, with a look at the server afterwards: nothing is left. Parting: **tested** |
+| Documentation for other AI models | This folder, AGENTS.md, and a README in `src/features/out` and in each of `modules` |
 
 ## Still open, in this order
 
-1. Watch on Android: the lock, the four other games, Fingertips, holding hands,
-   writing a letter, adding a memory, messages for later, the photo and mood
-   widgets, a planned reminder, and the last change to the square (it opens with
-   what the phone already knows).
-2. Pictures for the four widgets in Android's list of widgets. Now it shows the
-   app's icon there (`previewImage` in `res/xml/*_info.xml`, through a config plugin).
-3. Measure scrolling in chat, album and square.
-4. Look at it on a real Android phone, and listen to the sounds.
-5. Everything that needs an account or money: docs/SETUP.md.
-6. New previews in `docs/preview` (they still show only Home).
+1. On a real Android phone: how it feels, how it sounds, how the widgets look on
+   that phone's own home screen. Some makers stop apps in the background; if news
+   come late, look for "battery" in the phone's settings for the app.
+2. Two real people on the real server (docs/SETUP.md step 2 is done).
+3. Notifications within seconds: everything is prepared, only the key is missing that
+   Apurba has to make (docs/SETUP.md step 3.3).
+4. Everything that needs an account or money: docs/SETUP.md.
 
-To try two people on one computer: `tests/robot.ts` is a second person made of code.
+To try two people on one computer: `tests/robot.ts` is a second person made of code. It
+also plays every game, draws and guesses.
 
 ## How it must feel
 
@@ -69,22 +74,20 @@ generation, and nothing may ever look stuck. For every screen that means:
 
 ### Posting without waiting
 
-- The moment a photo or video is picked it is made smaller and starts uploading,
-  while the caption is still being written.
-- On "Share" the post is simply there, playing from the phone's own file. The
-  person who posted sees nothing but a finished post.
-- Uploads go in small pieces and remember which pieces arrived. Lost signal,
-  a locked screen or a closed app cost nothing: it carries on by itself.
-- Others see the post only when it is complete, so nobody meets a broken video.
-- Only after many failed tries, a small quiet "Not sent yet, tap to try again".
-  Never a frozen bar, never a lost post.
-- Chat photos and voice notes work the same way.
+- The moment a photo or film is chosen it is there: a photo lies in the chat, a post
+  is on top of the feed, shown from the phone's own file.
+- Making it smaller begins while the words are still being written. What is not done
+  by then is done on the way out, and nobody notices.
+- Files go in small pieces and remember which pieces arrived. A lost signal, a locked
+  screen or a closed app cost nothing: it carries on by itself.
+- Others see a post only when it is complete, so nobody meets half a film.
+- Without a signal nothing looks different. No frozen bar, no "not sent", no lost
+  post. The only sign is "on its way" under a post.
 
-How it is made: `src/data/blobs.ts` keeps the queue. A file is saved on the phone
-and can be shown in the same moment; its encrypted pieces go out by themselves,
-and after an interruption they carry on with the piece that is missing. Long videos need the phone's own background upload, which
-works only with ordinary file storage (Firebase Storage, Amazon S3 or similar).
-That can cost money, so it is a question for Apurba before reels are built.
+How it is made: `src/data/blobs.ts` (chat, album), `src/data/outbox.ts` (the square),
+`src/features/chat/develop.ts`. Films may last 20 seconds, because they travel through
+Firestore. Longer ones need ordinary file storage (Firebase Storage, Amazon S3 or
+similar). That can cost money, so it is a question for Apurba.
 
 ## Surprises: "for both of us" or "just me for now"
 

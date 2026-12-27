@@ -15,6 +15,9 @@
     { "collectionGroup": "media", "fieldPath": "x", "indexes": [] },
     { "collectionGroup": "live", "fieldPath": "x", "indexes": [] },
     { "collectionGroup": "handoff", "fieldPath": "x", "indexes": [] },
-    { "collectionGroup": "posts", "fieldPath": "media", "indexes": [] }
+    { "collectionGroup": "posts", "fieldPath": "media", "indexes": [] },
+    { "collectionGroup": "comments", "fieldPath": "by", "indexes": [{ "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" }] },
+    { "collectionGroup": "loves", "fieldPath": "by", "indexes": [{ "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" }] },
+    { "collectionGroup": "activity", "fieldPath": "by", "indexes": [{ "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" }] }
   ]
 }

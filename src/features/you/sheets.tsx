@@ -7,11 +7,11 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { Linking, Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { BRAND } from '@/config/brand';
-import { session, setHome, store, useHome, useMe, useSession, useThem, useToday } from '@/data';
+import { session, setHome, setMe, store, useHome, useMe, useSession, useThem, useToday } from '@/data';
 import { type Prefs, prefs, usePrefs } from '@/data/prefs';
 import type { Day } from '@/data/types';
 import { askThePhone, mayRemind } from '@/features/out/ring';
-import { Making, openKeep } from '@/features/start/Login';
+import { Making, openKeep, PLAIN } from '@/features/start/Login';
 import { sayTrouble } from '@/features/start/trouble';
 import { WoolBasket } from '@/features/start/Wool';
 import { feel } from '@/feel';
@@ -24,15 +24,10 @@ import { Portrait } from '@/paper/portrait';
 import { Roll } from '@/paper/Roll';
 import { Sewn } from '@/paper/Sewn';
 
+import { openPicture } from './Picture';
+
 const flip = (k: { [K in keyof Prefs]: Prefs[K] extends boolean ? K : never }[keyof Prefs]) => (v: boolean) => prefs.set({ [k]: v });
 export const hourText = (h: number) => (h === 0 ? 'midnight' : h === 12 ? 'noon' : `${h % 12 || 12} ${h < 12 ? 'am' : 'pm'}`);
-
-/** Rewrites my page. Whatever is not named stays. */
-const person = (uid: string | undefined, patch: { name?: string; look?: ReturnType<typeof useMe>['look']; birthday?: Day }) => {
-  if (!uid) return;
-  const old = store.get<'person'>(`person:${uid}`)?.d;
-  store.put('person', { name: old?.name ?? '', look: old?.look ?? { coat: 'cocoa', wear: 'none', dye: 'marina' }, birthday: old?.birthday, ...patch }, { id: `person:${uid}` });
-};
 
 /* --------------------------------------------------------------- the passport */
 
@@ -50,7 +45,7 @@ function LookSheet() {
         title="Wear it"
         style={s.main}
         onPress={() => {
-          person(me.uid, { look });
+          setMe({ look });
           feel.yay();
           sheet.close();
         }}
@@ -87,7 +82,7 @@ function NameSheet() {
             feel.oops();
             return setN(n + 1);
           }
-          if (name.trim() !== me.name) person(me.uid, { name: name.trim() });
+          if (name.trim() !== me.name) setMe({ name: name.trim() });
           const now = nick.trim();
           if (them.here && me.uid && now !== (them.name !== theirs ? them.name : '')) store.put('nick', { name: now }, { id: `nick:${me.uid}`, me: true });
           feel.paper();
@@ -103,28 +98,32 @@ function DaySheet({ title, body, value, onSave, say }: { title: string; body: st
   const [day, setDay] = useState(value);
   const [n, setN] = useState(0);
   return (
-    <Roll>
+    <Roll
+      foot={
+        <>
+          <Ink soft center>
+            {day ? say(day) : 'Tap the month to go back a long way at once.'}
+          </Ink>
+          <Label
+            title="Write it in"
+            style={s.main}
+            onPress={() => {
+              if (!day) {
+                feel.oops();
+                return setN(n + 1);
+              }
+              onSave(day);
+              feel.paper();
+              sheet.close();
+            }}
+          />
+        </>
+      }>
       <Ink kind="h1">{title}</Ink>
       <Ink soft>{body}</Ink>
       <Shake n={n}>
         <Calendar value={day} onChange={setDay} until={today} />
       </Shake>
-      <Ink soft center>
-        {day ? say(day) : 'Tap the month to go back a long way at once.'}
-      </Ink>
-      <Label
-        title="Write it in"
-        style={s.main}
-        onPress={() => {
-          if (!day) {
-            feel.oops();
-            return setN(n + 1);
-          }
-          onSave(day);
-          feel.paper();
-          sheet.close();
-        }}
-      />
     </Roll>
   );
 }
@@ -138,10 +137,10 @@ function SinceSheet() {
 function BornSheet() {
   const me = useMe();
   const them = useThem();
-  return <DaySheet title="When were you born?" body={them.here ? `So ${them.name} never forgets it.` : 'So your person never forgets it.'} value={me.birthday as Day | undefined} say={(d) => `${longDate(d)}. ${age(d)} times around the sun.`} onSave={(d) => person(me.uid, { birthday: d })} />;
+  return <DaySheet title="When were you born?" body={them.here ? `So ${them.name} never forgets it.` : 'So your person never forgets it.'} value={me.birthday as Day | undefined} say={(d) => `${longDate(d)}. ${age(d)} times around the sun.`} onSave={(d) => setMe({ birthday: d })} />;
 }
 
-export const openLook = () => sheet.open(<LookSheet />);
+export const openLook = () => openPicture(() => sheet.open(<LookSheet />));
 export const openNames = () => sheet.open(<NameSheet />);
 export const openSince = () => sheet.open(<SinceSheet />);
 export const openBorn = () => sheet.open(<BornSheet />);
@@ -266,15 +265,15 @@ function PasswordSheet({ title, body, yes, onGo }: { title: string; body: string
   const [busy, setBusy] = useState(false);
   const [part, setPart] = useState(0);
   const [n, setN] = useState(0);
-  const go = async () => {
+  const go = async (word = password) => {
     if (busy) return;
-    if (!password) {
+    if (!word) {
       feel.oops();
       return setN(n + 1);
     }
     setBusy(true);
     try {
-      await onGo(password, setPart);
+      await onGo(word, setPart);
       sheet.close();
     } catch (e) {
       sayTrouble(e);
@@ -287,7 +286,7 @@ function PasswordSheet({ title, body, yes, onGo }: { title: string; body: string
       <Ink kind="h1">{title}</Ink>
       <Ink soft>{body}</Ink>
       <Shake n={n}>
-        <Field kind="h2" value={password} onChangeText={setPassword} placeholder="password" secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete="current-password" textContentType="password" editable={!busy} accessibilityLabel="Password" onSubmitEditing={() => void go()} />
+        <Field kind="h2" value={password} onChangeText={setPassword} placeholder="password" secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete="current-password" textContentType="password" editable={!busy} accessibilityLabel="Password" onEnter={(x) => void go(x)} />
       </Shake>
       <Making part={busy ? part : 0} width={Math.min(width, 560) - 44} />
       <Label title={busy ? 'One moment' : yes} onPress={() => void go()} style={s.main} />
@@ -337,7 +336,7 @@ function NewPasswordSheet() {
       <Shake n={n}>
         <View style={s.fields}>
           <Field kind="h2" value={old} onChangeText={setOld} placeholder="the one you have now" secureTextEntry autoCapitalize="none" autoComplete="current-password" textContentType="password" editable={!busy} accessibilityLabel="Password now" />
-          <Field kind="h2" value={next} onChangeText={setNext} placeholder="the new one, at least 8 letters" secureTextEntry autoCapitalize="none" autoComplete="new-password" textContentType="newPassword" editable={!busy} accessibilityLabel="New password" />
+          <Field kind="h2" value={next} onChangeText={setNext} placeholder="the new one, at least 8 letters" keyboardType={PLAIN} autoCorrect={false} autoCapitalize="none" autoComplete="new-password" textContentType="newPassword" editable={!busy} accessibilityLabel="New password" />
         </View>
       </Shake>
       <Label title={busy ? 'Making your key' : 'Change it'} onPress={() => void go()} style={s.main} />
@@ -452,6 +451,7 @@ function PrivateSheet() {
         say('Where you are', 'Only while you share it, only with your person, and it stops by itself.'),
         say('Nobody else', 'No ads, no trackers, nothing sold.'),
       ]}
+      {line('The long version', () => void Linking.openURL(BRAND.privacy))}
     </Roll>
   );
 }

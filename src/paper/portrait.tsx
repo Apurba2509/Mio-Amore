@@ -54,10 +54,10 @@ export function paintOtter(canvas: SkCanvas, get: Pictures, c: Cast, light: Ligh
 /** Head and shoulders, `px` wide, as something an <Image> can show. */
 async function develop(cast: Cast, px: number, crop: 'bust' | 'face'): Promise<string> {
   const get = await loadPictures(FeltOtter.needs(cast));
-  // The whole head fits, and the camera steps back for a tall hat. A face for a
-  // small round frame may lose the very top.
+  // The whole head fits, and the camera steps back for a tall hat. A hat that is
+  // cut off flat looks like a mistake, however small the picture is.
   const hat = cast.wear === 'none' || cast.wear === 'scarf' ? 99 : SPRITES[`otter_wear_${cast.wear}` as SpriteName].y;
-  const top = crop === 'bust' ? Math.min(46, hat - 12) : Math.min(90, hat + 34);
+  const top = crop === 'bust' ? Math.min(46, hat - 12) : Math.min(90, hat - 8);
   const w = crop === 'bust' ? 496 + (46 - top) : 432 + (90 - top);
   const [x, y] = [(OTTER_W - w) / 2, top];
   // One darkroom for all of them. A new one each time would use up the few
@@ -94,15 +94,17 @@ export async function warmPortraits(casts: Cast[], size: number, crop: 'bust' | 
 export function usePortrait(cast: Cast, size = 96, crop: 'bust' | 'face' = 'bust'): string | undefined {
   const px = sharpness(size);
   const key = keyOf(cast, px, crop);
-  const [, bump] = useState(0);
+  // Whoever changes clothes is not gone meanwhile: the last picture stays until the new one is there.
+  const [last, setLast] = useState<string>();
+  const now = kept.get(key);
   useEffect(() => {
-    if (kept.has(key)) return;
+    if (kept.has(key)) return setLast(kept.get(key));
     let on = true;
     const p = busy.get(key) ?? develop(cast, px, crop);
     busy.set(key, p);
     p.then((uri) => {
       if (uri) kept.set(key, uri);
-      if (on) bump((n) => n + 1);
+      if (on) setLast(uri);
     }).catch(() => {}).finally(() => busy.delete(key));
     return () => {
       on = false;
@@ -110,7 +112,7 @@ export function usePortrait(cast: Cast, size = 96, crop: 'bust' | 'face' = 'bust
     // The key describes the cast completely.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
-  return kept.get(key);
+  return now ?? last;
 }
 
 /** An otter's face, ready to stand on paper. */

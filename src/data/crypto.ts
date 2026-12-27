@@ -20,6 +20,8 @@ export interface Aes {
   /** Returns iv (12) + ciphertext + tag (16). */
   encrypt(key: Uint8Array, data: Uint8Array, aad: Uint8Array): Promise<Uint8Array>;
   decrypt(key: Uint8Array, box: Uint8Array, aad: Uint8Array): Promise<Uint8Array>;
+  /** scrypt done by the phone's own machine code, where there is such a thing (modules/quick-key). Same result, fifty times faster. */
+  scrypt?(password: Uint8Array, salt: Uint8Array, n: number, r: number, p: number, length: number): Promise<Uint8Array>;
 }
 
 const enc = new TextEncoder();
@@ -81,10 +83,17 @@ export interface PasswordKeys {
   vault: Uint8Array;
 }
 
-/** N = 2^14 is OWASP's floor for scrypt with r=8 and p=5; p stays at 1 for phones without a JIT. */
-export async function passwordKeys(email: string, password: string, onProgress?: (p: number) => void): Promise<PasswordKeys> {
+/** N = 2^14 is OWASP's floor for scrypt with r=8 and p=5; p stays at 1 for phones that have to do it in JavaScript. */
+const COST = { N: 2 ** 14, r: 8, p: 1, dkLen: 32 };
+
+export async function passwordKeys(email: string, password: string, onProgress?: (p: number) => void, fast?: Aes['scrypt']): Promise<PasswordKeys> {
   const salt = sha256(utf8(`mio-amore|${email.trim().toLowerCase()}`));
-  const master = await scryptAsync(utf8(password.normalize('NFKC')), salt, { N: 2 ** 14, r: 8, p: 1, dkLen: 32, asyncTick: 12, onProgress });
+  const word = utf8(password.normalize('NFKC'));
+  onProgress?.(0.06);
+  // Whatever goes wrong with the fast way, the slow one gives the same keys.
+  const quick = await fast?.(word, salt, COST.N, COST.r, COST.p, COST.dkLen).catch(() => undefined);
+  const master = quick?.length === COST.dkLen ? quick : await scryptAsync(word, salt, { ...COST, asyncTick: 12, onProgress });
+  onProgress?.(1);
   return { login: toHex(derive(master, 'login', 'mio-amore/login/1', 24)), vault: derive(master, 'vault', 'mio-amore/vault/1') };
 }
 

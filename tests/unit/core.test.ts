@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
+import { scryptSync } from 'node:crypto';
 import { test } from 'node:test';
 
-import { cleanCode, coupleKey, keyId, newCode, newKeyPair, passwordKeys, prettyCode, privFromRecovery, recoveryCode, safetySigns, seal, sealJson, selfKey, toHex, unseal, unsealJson, WrongKey } from '@/data/crypto';
+import { type Aes, cleanCode, coupleKey, keyId, newCode, newKeyPair, passwordKeys, prettyCode, privFromRecovery, recoveryCode, safetySigns, seal, sealJson, selfKey, toHex, unseal, unsealJson, WrongKey } from '@/data/crypto';
 import { MemoryDb, newId, Store } from '@/data/store';
 import type { AnyDoc } from '@/data/types';
 
@@ -35,6 +36,19 @@ test('the server is never told the password or the vault key', async () => {
   assert.notEqual(a.login, toHex(a.vault).slice(0, 48));
   assert.notEqual(a.login, (await passwordKeys('me@example.com', 'Gelato')).login);
   assert.notEqual(a.login, (await passwordKeys('you@example.com', 'gelato')).login);
+});
+
+test('the phone may work out the key itself: same keys, and JavaScript steps in when it cannot', async () => {
+  const slow = await passwordKeys('me@example.com', 'gelato');
+  let asked = 0;
+  const machine: Aes['scrypt'] = async (word, salt, N, r, p, length) => {
+    asked++;
+    return new Uint8Array(scryptSync(word, salt, length, { N, r, p, maxmem: 2 ** 28 }));
+  };
+  assert.deepEqual(await passwordKeys('me@example.com', 'gelato', undefined, machine), slow);
+  assert.equal(asked, 1);
+  assert.deepEqual(await passwordKeys('me@example.com', 'gelato', undefined, async () => { throw new Error('no memory'); }), slow);
+  assert.deepEqual(await passwordKeys('me@example.com', 'gelato', undefined, async () => new Uint8Array(3)), slow);
 });
 
 test('recovery code: survives messy typing, notices mistakes', () => {

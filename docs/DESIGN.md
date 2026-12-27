@@ -20,6 +20,7 @@ neon, no stock icons as decoration, no emoji as interface, no "Welcome back!".
 
 | Information | Object | Where |
 | --- | --- | --- |
+| Who somebody is | A passport photo: their own, or their otter's. Where a feeling shows (moods, games, the harbour) it is always the otter, because a photo cannot blush | `Face` |
 | How somebody feels | A postage stamp with their portrait, postmarked with the time | `Stamp`, `Postmark` |
 | Today's question | A message in a bottle | `Bottle` |
 | Something coming up | A ticket with a stub | `Ticket` |
@@ -33,6 +34,7 @@ neon, no stock icons as decoration, no emoji as interface, no "Welcome back!".
 | A quiet action | Words underlined with a running stitch | `Stitched` |
 | A message from the app | A slip of paper hanging from tape | `slip()` in `Over.tsx` |
 | A larger choice | A torn sheet sliding up | `sheet.open()` |
+| A sheet with more below | The paper goes on under a seam, and the button stays in sight | `Roll` and its `foot` |
 | Moving between rooms | Five keepsakes on a shelf, sewn on with red thread | `Dock` |
 | The two of you | Marbled paper that no other couple has | `Marble`, `Endpaper` |
 | Being connected in chat | A string that hangs between two tins, and trembles when somebody speaks | `chat/Strung.tsx` |
@@ -41,13 +43,15 @@ neon, no stock icons as decoration, no emoji as interface, no "Welcome back!".
 | The album | A book with a page for every month | `memories/Spread.tsx` |
 | A letter | An envelope with a wax seal you break yourself | `memories/Envelope.tsx` |
 | Reasons why you | A jar, drawn one at a time | `together/Jar.tsx` |
-| Games | A quilt, pompoms, felt faces, a drawing pad, two rows of cards | `src/games/boards` |
+| Games | A quilt, wool in glass tubes, felt faces, a drawing pad, two rows of cards | `src/games/boards` |
+| The way to the map | A folded map on Home, with a face or an empty ring for each of you. It is always there: whoever has never shared a place would not find the map otherwise | `home/MapScrap.tsx` |
 | The map | Streets on cotton paper, two felt faces, a red thread along the real way | `src/features/map` |
 | A short film | A strip of film with its holes | `piazza/Film.tsx` |
 | A couple on the square | A window with a curtain: open, or you knock | `src/app/couple/[id].tsx` |
 | You, and your settings | A passport, and under it a table of contents with dotted lines | `src/app/you.tsx`, `you/Passport.tsx` |
 | On or off | A sewn button pushed through its buttonhole | `Sewn` |
 | The app, locked | The closed book, in your own marbled paper | `you/Lock.tsx` |
+| The top of a page that scrolls | A strip of the same paper behind the clock and battery, soft at its lower edge | `UnderClock` |
 | Widgets | The bay in the light of the hour, a ticket, a stamp, a taped print | `out/paint.ts` |
 
 Objects lie a little crooked, lift when touched and straighten slightly
@@ -98,11 +102,24 @@ On Home, scrolling to the end draws the combs through it, and a finger can stir.
 - Things travel instead of swapping. The opening picture's paper slides down and
   becomes the page (`src/features/Opening.tsx`). A kiss flies from the page and
   lands on the other otter, who reacts.
+- **A page is never built while it slides.** `useArrived()` (`src/lib/arrived.ts`)
+  says when it has come to rest; lists and maps wait for it. The page underneath
+  stays alive (`STAYS` in `src/app/_layout.tsx`), so going back is a slide too and
+  the sea never turns black.
+- **Two pages never lie readable over each other.** The old one leaves first
+  (`turn` in `Start.tsx`).
+- **No canvas is seen before its first picture.** Until then it is a black hole.
+  `Marble` lays a blank sheet over itself, and says when it is ready (`onReady`).
+- A list that has to measure first (`FlashList`) is shown once it is in place.
 - Everything loops only while it can be seen (`useAwake`), and slower when "calm"
   or the phone's reduce-motion setting is on.
 - **Smooth first.** The page scrolls natively; the sea rests while it moves and
   the page carries a still copy of the torn edge (`HeldEdge`). At the top the
   living foam takes over again.
+
+How to check it: film the emulator (`adb shell screenrecord`), take the film apart
+into single pictures and look at every one between two pages. Most of the rules
+above were found that way, not one of them by simply using the app.
 
 ## Things that hang, stand or float
 

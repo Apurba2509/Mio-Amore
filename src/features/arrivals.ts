@@ -69,6 +69,8 @@ export function useArrivals() {
       if (first.k === 'kiss') feel.kiss();
       else feel.pop();
       if (!missed) subs.forEach((f) => f(first.k, first.n));
+      // At a game it flies over the table instead (games/Seats).
+      if (!missed && p.startsWith('/play/')) return;
       if (p !== '/' || missed) burst({ kind: 'hearts', x: w / 2, y: h * 0.24, n: Math.min(14, 5 + first.n * 2) });
       slip({ keep: t?.keep as KeepName | undefined, title: `${who.name} ${said(first)}`, body: [missed ? 'While you were away.' : '', rest.length ? `And ${rest.map(said).join(', and ')}.` : ''].filter(Boolean).join(' ') || undefined, ms: missed ? 6000 : 3000 });
     };
@@ -84,7 +86,7 @@ export function useArrivals() {
     const hear = (docs: AnyDoc[]) => {
       for (const d of docs) {
         const { path: p, them: who } = at.current;
-        if (d.by === store.me || d.gone || Date.now() - Math.max(d.at, d.k === 'mood' || d.k === 'answer' ? d.up : 0) > NEWS) continue;
+        if (d.by === store.me || d.gone || Date.now() - Math.max(d.at, d.k === 'mood' || d.k === 'answer' || d.k === 'pinned' ? d.up : 0) > NEWS) continue;
         const name = who.name;
         if (d.k === 'touch') {
           kinds.push(d.d.k);
@@ -96,6 +98,9 @@ export function useArrivals() {
         } else if (d.k === 'mood') {
           const m = moodOf(d.d.m);
           if (m) slip({ cast: face(FACES[m.id]), title: `${name} ${m.is}`, body: d.d.note, ms: 4600 });
+        } else if (d.k === 'pinned') {
+          feel.paper();
+          slip({ cast: face({ blush: 2 }), title: `${name} left you a note`, body: d.d.text ?? 'A drawing. It lies on your Home page.', onPress: () => router.navigate('/'), ms: 5000 });
         } else if (d.k === 'answer') {
           const q = questionFor(dayOf(), session.state.couple?.id ?? 'solo');
           if (d.d.q === q.id) slip({ keep: 'bottle', title: `${name} has answered`, body: store.get(`answer:${q.id}:${store.me}`) ? 'Both are open now.' : 'Yours opens them both.', onPress: () => openAnswer(q), ms: 5200 });

@@ -3,10 +3,10 @@
  * Screens call sheet.open(<Thing />), slip({...}) or await ask({...}).
  */
 import { type ReactNode, useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
-import { BackHandler, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { BackHandler, Keyboard, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
-import Animated, { FadeIn, FadeOut, useAnimatedStyle, useSharedValue, withSpring, withTiming, ZoomIn } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeOut, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -71,11 +71,17 @@ export const sheet = {
   },
   close() {
     if (hub.sheet && !hub.sheet.closing) {
+      // They leave together. Otherwise the keyboard stays until the sheet is quite gone.
+      Keyboard.dismiss();
       hub.sheet = { ...hub.sheet, closing: true };
       bump();
     }
   },
 };
+
+/** A sheet or a question is open. Whoever wants to ask something of their own accord waits. */
+export const isOpen = () => !!(hub.sheet || hub.ask);
+export const useIsOpen = () => useSyncExternalStore(subscribe, isOpen, () => false);
 
 let timer: ReturnType<typeof setTimeout> | undefined;
 const hideSlip = () => {
@@ -83,6 +89,8 @@ const hideSlip = () => {
   hub.slip = undefined;
   bump();
 };
+/** The note has done its work before its time was up. */
+export const unslip = () => hub.slip && hideSlip();
 export function slip(item: Slip) {
   clearTimeout(timer);
   hub.slip = { ...item, id: nextId++ };
@@ -118,6 +126,9 @@ export function Torn({ width, height = 15, color, lip }: { width: number; height
   );
 }
 
+/** So much of a sheet lies below the screen. */
+const HIDDEN = 60;
+
 function SheetView({ item }: { item: Sheet }) {
   const t = usePaper();
   const { width, height } = useWindowDimensions();
@@ -151,7 +162,11 @@ function SheetView({ item }: { item: Sheet }) {
       else y.set(withSpring(0, SPRING.gentle));
     },
   });
-  const lying = useAnimatedStyle(() => ({ transform: [{ translateY: y.get() + kb.height.get() }] }));
+  // It rests on the keyboard, and never goes up behind the clock: a tall sheet gets shorter
+  // instead, and what is in it can be scrolled. (HIDDEN is the part below the screen.)
+  const most = Math.round(height * 0.9) + HIDDEN;
+  const free = height - inset.top - 10 + HIDDEN;
+  const lying = useAnimatedStyle(() => ({ maxHeight: Math.min(most, free + kb.height.get()), transform: [{ translateY: y.get() + kb.height.get() }] }));
   const shade = useAnimatedStyle(() => ({ opacity: 1 - Math.min(1, Math.max(0, y.get() / (height * 0.6))) }));
 
   return (
@@ -159,10 +174,10 @@ function SheetView({ item }: { item: Sheet }) {
       <Animated.View style={[StyleSheet.absoluteFill, s.shade, shade]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={sheet.close} accessibilityLabel="Close" accessibilityRole="button" />
       </Animated.View>
-      <Animated.View style={[s.sheet, { width: w, left: (width - w) / 2, maxHeight: height * 0.9 }, lying]}>
+      <Animated.View style={[s.sheet, { width: w, left: (width - w) / 2 }, lying]}>
         <Torn width={w} color={t.ground} lip={t.night ? '#5B4A46' : '#FFFDF8'} />
         {/* Longer than the screen, so pulling it up never shows its end. */}
-        <View style={[s.sheetIn, { backgroundColor: t.ground, paddingBottom: inset.bottom + 18 + 60 }]}>
+        <View style={[s.sheetIn, { backgroundColor: t.ground, paddingBottom: inset.bottom + 18 + HIDDEN }]}>
           <Fibre />
           <GestureDetector gesture={drag}>
             <View style={s.pull} accessibilityLabel="Pull down to put it away">
@@ -231,12 +246,21 @@ function SlipView({ item }: { item: Slip & { id: number } }) {
   );
 }
 
+/** A card laid on the table in front of you: it comes the last bit of the way, it does not jump. */
+const laid = () => {
+  'worklet';
+  return {
+    initialValues: { opacity: 0, transform: [{ translateY: 18 }, { scale: 0.94 }] },
+    animations: { opacity: withTiming(1, { duration: 140 }), transform: [{ translateY: withSpring(0, SPRING.squish) }, { scale: withSpring(1, SPRING.squish) }] },
+  };
+};
+
 function AskView({ item }: { item: NonNullable<typeof hub.ask> }) {
   const t = usePaper();
   return (
     <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(140)} style={[StyleSheet.absoluteFill, s.shade, s.askWrap]} accessibilityViewIsModal>
       <Pressable style={StyleSheet.absoluteFill} onPress={() => item.done(false)} accessibilityLabel="Cancel" accessibilityRole="button" />
-      <Animated.View entering={ZoomIn.springify().damping(16).stiffness(240)} style={[s.ask, { backgroundColor: t.cream.bg }, rest(t, 3)]}>
+      <Animated.View entering={laid} style={[s.ask, { backgroundColor: t.cream.bg }, rest(t, 3)]}>
         <View style={s.under}>
           <Fibre card strength={0.8} />
         </View>

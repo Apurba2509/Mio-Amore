@@ -8,19 +8,22 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GAMES, gameOf, type GameId } from '@/content/games';
 import { QUESTIONS } from '@/content/questions';
 import { useList, useSession, useThem } from '@/data';
+import { openAnswer } from '@/features/home/sheets';
 import { Cover } from '@/features/together/Covers';
 import { Jar } from '@/features/together/Jar';
 import { Wishes } from '@/features/together/Wishes';
-import { openAnswer } from '@/features/home/sheets';
 import { feel } from '@/feel';
-import { startGame, waitingFor } from '@/games/useGame';
+import { goingOn } from '@/games/going';
+import { Owed } from '@/games/Stake';
+import { startGame } from '@/games/useGame';
 import { ago } from '@/lib/dates';
 import { DOCK_H } from '@/paper/Dock';
 import { Fibre, Ink, Press, rest, usePaper } from '@/paper/kit';
 import { slip } from '@/paper/Over';
 import type { CardName } from '@/paper/theme';
+import { UnderClock } from '@/paper/UnderClock';
 
-const TONES: Record<GameId | 'touch', CardName> = { quilt: 'sage', four: 'marina', draw: 'butter', pairs: 'blush', know: 'butter', touch: 'blush' };
+const TONES: Record<GameId | 'touch', CardName> = { gelato: 'butter', word: 'marina', quilt: 'sage', four: 'marina', draw: 'butter', pairs: 'blush', know: 'sage', touch: 'blush' };
 
 export default function Together() {
   const t = usePaper();
@@ -30,7 +33,7 @@ export default function Together() {
   const games = useList('game');
   const moves = useList('move');
   const answers = useList('answer');
-  const going = useMemo(() => games.filter((g) => !g.d.over && gameOf(g.d.g)).map((g) => ({ g, who: waitingFor(g, moves, uid, them.uid), at: Math.max(g.at, ...moves.filter((m) => m.d.game === g.id).map((m) => m.at)) })).filter((x) => x.who !== 'over').sort((a, b) => Number(b.who === 'me') - Number(a.who === 'me') || b.at - a.at), [games, moves, them.uid, uid]);
+  const going = useMemo(() => goingOn(games, moves, uid, them.uid), [games, moves, them.uid, uid]);
   const score = useMemo(() => {
     const over = games.filter((g) => g.d.over?.won && g.d.g !== 'draw');
     const mine = over.filter((g) => g.d.over!.won === uid).length;
@@ -71,7 +74,7 @@ export default function Together() {
                       {gameOf(g.d.g)?.name}
                     </Ink>
                     <Ink kind="small" color={c.ink}>
-                      {who === 'me' ? 'Your turn' : `Waiting for ${them.name}`}, {ago(at)}
+                      {who === 'me' ? 'Your turn' : `Waiting for ${them.name}`}{g.d.stake ? `, for ${g.d.stake}` : `, ${ago(at)}`}
                     </Ink>
                   </View>
                 </Press>
@@ -89,7 +92,7 @@ export default function Together() {
             ) : null}
           </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.shelf}>
-            {[{ id: 'touch' as const, name: 'Fingertips', line: 'Find each other’s finger on the glass.' }, ...GAMES].map((g, i) => {
+            {[{ id: 'touch' as const, name: 'Fingertips', line: 'Find each other on the glass.' }, ...GAMES].map((g, i) => {
               const c = t[TONES[g.id]];
               return (
                 <Press key={g.id} label={`${g.name}. ${g.line}`} tilt={((i * 3) % 5) * 0.5 - 1} onPress={() => begin(g.id)} style={[s.box, { backgroundColor: c.bg }, rest(t, 1)]}>
@@ -108,6 +111,7 @@ export default function Together() {
             })}
           </ScrollView>
         </View>
+        <Owed them={them} />
         <Jar />
         <Wishes />
         {both.length ? (
@@ -121,6 +125,7 @@ export default function Together() {
           </View>
         ) : null}
       </ScrollView>
+      <UnderClock />
     </View>
   );
 }

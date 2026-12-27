@@ -15,6 +15,9 @@ page first, then the document for the part you are changing.
    before it is sent. Never add a field that the server can read "just for now".
 4. **It never punishes.** No lost streaks, no guilt, no dark patterns.
 5. Words in the app are short, warm and plain. Say what happened and what to do.
+   The first people who use it speak Bangla: look a new name up before it goes on a
+   screen. One game had to be renamed because its name is slang there. And read every
+   line once more for a second meaning: count down in days, never in "sleeps".
 
 Do not commit or push unless Apurba asks for it at that moment, and add no AI
 signature to commits. Shut the Android emulator down when you are done with it.
@@ -27,7 +30,7 @@ signature to commits. Shut the Android emulator down when you are done with it.
 | `src/features` | What screens are made of, one folder each: `start` (signing up, codes), `home`, `chat`, `memories` (album, letters), `together` (jar, wishes), `map`, `piazza`, `you` (settings, lock), `out` (below) |
 | `src/features/out` | Everything outside the app: widgets, notifications, and what happens while it is closed. Read `out/README.md` before touching it |
 | `src/features/Life.tsx` | Runs as long as the app is open: waking up, arrivals, keys for a new phone |
-| `src/games` | Rules (`rules.ts`, pure and tested), the board for each game, and `useGame` |
+| `src/games` | Rules and whose turn it is (`rules.ts`, `table.ts`, pure and tested), the board for each game, the seats around it, and what you play for |
 | `src/paper` | The interface: paper, stamps, tickets, buttons, switches, sheets, the dock, marbled paper |
 | `src/scene` | The living harbour: light, sky, sea, otters, village |
 | `src/data` | Storage, sync, encryption, accounts, couple codes, surprises, the public feed and its outbox |
@@ -35,6 +38,7 @@ signature to commits. Shut the Android emulator down when you are done with it.
 | `src/lib` | Small pure helpers: dates, distance, sunrise, street tiles (`mvt.ts`) and finding the way (`ways.ts`) |
 | `src/feel` | Vibration and sounds. Screens call `feel.kiss()`, never the raw APIs |
 | `src/theme` | Type and motion constants |
+| `modules` | Our own native code, Android only: `quick-key` (scrypt, so a password does not take ten seconds) and `home-screen` (our own widgets: read its README before touching it). After changing it, build again: `npm run build:android` |
 | `src/demo` | The pretend couple, her answers, and three pretend couples on the square |
 | `workshop` | Our own 3D renderer that makes the otters, the village and the icons |
 | `tests` | `unit/` (fast) and `cloud/` (two or more accounts against a local Firebase) |
@@ -43,8 +47,10 @@ signature to commits. Shut the Android emulator down when you are done with it.
 `@/x` means `src/x`. `#/x` means the project root.
 
 Names worth knowing: `sheet.open(<X/>)`, `slip({...})` and `ask({...})` from
-`@/paper/Over` are the only pop-ups. `Roll` is what scrolls on a sheet. `Sewn`
-is the switch. `Keep` is a felt keepsake. `Portrait` is an otter's face.
+`@/paper/Over` are the only pop-ups. `Roll` is what scrolls on a sheet, and its `foot`
+keeps the main button in sight on a small phone. `Sewn`
+is the switch. `Keep` is a felt keepsake. `Portrait` is an otter's face, and
+`Face` is somebody's picture: their photo if they chose one, or their otter.
 
 ## Rules of the code
 
@@ -56,13 +62,21 @@ is the switch. `Keep` is a felt keepsake. `Portrait` is an otter's face.
 - `src/content/questions.ts` is append-only: answers refer to positions.
 - Animation code (`'worklet'`) runs on another thread. It may not call ordinary
   functions; work values out beforehand.
+- A spring always names its mass (`SPRING` in `src/theme/motion.ts`, or
+  `.springify().mass(...)`). The library's default is 4 times heavier than you think.
 - Code marked `'widget'` runs in a third place, with no access to anything
   outside its own function, not even a constant in the same file.
 - Do not redraw the scene because of a scroll. The page moves natively and the
   sea rests meanwhile. This took scrolling from 15 to 56 frames a second.
+- Never use a `TextInput` with `value`. Use `Field` or `PlainField` from `@/paper/forms`: they
+  do not lose a letter when the phone is busy. (`start/Code.tsx` is the one exception.)
+- Phones are 360 to 450 points wide. Never let widths that are worked out (`100 / 7` percent,
+  a third of the screen) wrap: on some phones they add up to a hair too much, and the last
+  one falls into the next row. Make real rows, or round down.
 - Draw with Skia through `src/scene/Drawn.tsx`, which limits the sharpness.
 - A file and its `.web`, `.android` or `.ios` twin must have the same ending
   (`x.tsx` and `x.android.tsx`). Otherwise the bundler silently takes the wrong one.
+  And a twin never imports from `./x`: on its phone that is the twin itself.
 - A room is only visible when it is declared with `<Tabs.Screen>` in
   `src/app/(rooms)/_layout.tsx`.
 - What came with the app (`require('x.jpg')`) is a number on phones and an

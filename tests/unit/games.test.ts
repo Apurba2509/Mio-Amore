@@ -28,7 +28,7 @@ test('the quilt always ends, and somebody has more patches: there are 25', () =>
   assert.equal(q.over!.won, q.count('a') > q.count('b') ? 'a' : 'b');
 });
 
-test('four pompoms: every direction wins, and a full tube takes no more', () => {
+test('four in a row: every direction wins, and a full tube takes no more', () => {
   const win = (cols: number[]) => replay(new Four(P, 'a'), cols.map((v, i) => ({ v, by: P[i % 2] })));
   assert.deepEqual(win([0, 6, 1, 6, 2, 6, 3]).over, { won: 'a' });
   assert.deepEqual(win([0, 1, 0, 1, 0, 1, 0]).over, { won: 'a' });
@@ -63,8 +63,8 @@ test('a move that comes twice, or too late, changes nothing', () => {
 });
 
 test('a guess is judged kindly', () => {
-  for (const [g, w] of [['An Umbrella', 'umbrella'], ['ice-cream', 'Ice cream'], ['gelatto', 'gelato'], ['lighthosue', 'lighthouse'], ['cats', 'cat'], ['café', 'cafe']]) assert.ok(sameWord(g, w), `${g} = ${w}`);
-  for (const [g, w] of [['', 'cat'], ['car', 'cat'], ['boat', 'goat'], ['house', 'lighthouse']]) assert.ok(!sameWord(g, w), `${g} ≠ ${w}`);
+  for (const [g, w] of [['An Umbrella', 'umbrella'], ['ice-cream', 'Ice cream'], ['gelatto', 'gelato'], ['lighthosue', 'lighthouse'], ['cats', 'cat'], ['café', 'cafe'], ['aple', 'apple'], ['hosue', 'house'], ['helicoptar', 'helicopter']]) assert.ok(sameWord(g, w), `${g} = ${w}`);
+  for (const [g, w] of [['', 'cat'], ['car', 'cat'], ['boat', 'goat'], ['house', 'lighthouse'], ['horse', 'house'], ['rain', 'train'], ['crown', 'clown'], ['chain', 'chair']]) assert.ok(!sameWord(g, w), `${g} ≠ ${w}`);
 });
 
 test('how well do you know me: only right guesses count', () => {

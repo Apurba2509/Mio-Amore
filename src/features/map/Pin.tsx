@@ -1,12 +1,12 @@
-/** Somebody on the map: their otter in a round paper frame, with a pin through it. */
+/** Somebody on the map: their face in a round paper frame, with a pin through it. */
 import { memo, useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Path } from 'react-native-svg';
 
 import type { Someone } from '@/data';
+import { Face } from '@/paper/Face';
 import { usePaper } from '@/paper/kit';
-import { Portrait } from '@/paper/portrait';
 
 export const Pin = memo(function Pin({ who, thread, moving, old }: { who: Someone; thread: string; moving?: boolean; /** Not heard of for a while. */ old?: boolean }) {
   const t = usePaper();
@@ -28,7 +28,7 @@ export const Pin = memo(function Pin({ who, thread, moving, old }: { who: Someon
           <Circle cx={37} cy={37} r={34} fill={t.photo} stroke={thread} strokeWidth={3.4} strokeDasharray="7 4.4" strokeLinecap="round" />
         </Svg>
         <View style={s.face}>
-          <Portrait cast={{ ...who.look, eyes: moving ? 'happy' : 'dot', mouth: 'w', blush: 1 }} size={62} crop="face" />
+          <Face who={who} size={62} round eyes={moving ? 'happy' : 'dot'} />
         </View>
       </Animated.View>
     </View>

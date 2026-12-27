@@ -1,4 +1,5 @@
 /** A short film in a paper frame. It plays without a sound when it comes into view; a tap gives it its voice. */
+import { Image } from 'expo-image';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { memo, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -7,7 +8,11 @@ import Svg, { Path } from 'react-native-svg';
 import { buzz } from '@/feel';
 import { usePaper } from '@/paper/kit';
 
-export const Film = memo(function Film({ uri, width, ratio, playing }: { uri: string | number; width: number; ratio: number; playing: boolean }) {
+/**
+ * `poster` is its first picture. It always lies underneath: before the film has begun, and when
+ * one comes back to the app, there is nothing on it for a moment.
+ */
+export const Film = memo(function Film({ uri, poster, width, ratio, playing }: { uri: string | number; poster?: string | number; width: number; ratio: number; playing: boolean }) {
   const t = usePaper();
   const [loud, setLoud] = useState(false);
   const player = useVideoPlayer(typeof uri === 'string' ? { uri } : uri, (p) => {
@@ -33,7 +38,10 @@ export const Film = memo(function Film({ uri, width, ratio, playing }: { uri: st
           {Array.from({ length: Math.round((width / ratio) / 22) }, (_, i) => <View key={i} style={{ width: m * 0.46, height: 9, borderRadius: 1.6, backgroundColor: t.ground }} />)}
         </View>
       ))}
-      <VideoView player={player} nativeControls={false} contentFit="cover" surfaceType="textureView" style={{ width: width - m * 2, height: (width - m * 2) / ratio }} />
+      <View style={{ width: width - m * 2, height: (width - m * 2) / ratio }}>
+        {poster !== undefined ? <Image source={typeof poster === 'string' ? { uri: poster } : poster} contentFit="cover" style={StyleSheet.absoluteFill} /> : null}
+        <VideoView player={player} nativeControls={false} contentFit="cover" surfaceType="textureView" style={StyleSheet.absoluteFill} />
+      </View>
       <View style={[s.sound, { opacity: loud ? 0 : 1 }]}>
         <Svg width={22} height={22} viewBox="0 0 22 22">
           <Path d="M3 8.6H6.6L11.4 4.4V17.6L6.6 13.4H3ZM14.4 8.6L19 13.2M19 8.6L14.4 13.2" stroke="#FFF6E6" strokeWidth={1.9} strokeLinejoin="round" strokeLinecap="round" fill="none" />

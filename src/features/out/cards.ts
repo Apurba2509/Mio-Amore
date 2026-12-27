@@ -14,6 +14,7 @@ import type { Activity } from '@/data/piazza';
 import type { Prefs } from '@/data/prefs';
 import type { AnyDoc, Doc, TouchKind, Uid } from '@/data/types';
 import { gist } from '@/features/chat/gist';
+import { type Cones, type Hidden, highest } from '@/games/rules';
 import { dayOf, longDate } from '@/lib/dates';
 import type { CardName } from '@/paper/palette';
 
@@ -58,9 +59,15 @@ export interface Around {
 const NEWS = 36 * 3_600_000;
 const inQuiet = (h: number, from: number, to: number) => (from === to ? false : from < to ? h >= from && h < to : h >= from || h < to);
 
+/** A drawing that is still being made, or something said over the table: whoever is there sees it, and nobody else has to be called. */
+const passing = (d: AnyDoc) => {
+  const v = d.k === 'move' ? (d.d.v as { open?: 1; say?: string } | undefined) : undefined;
+  return !!v?.open || !!v?.say;
+};
+
 export function cardsFor(docs: AnyDoc[], a: Around): Card[] {
   const { name, prefs } = a;
-  const news = docs.filter((d) => d.by !== a.me && !d.gone && !d.me && a.now - Math.max(d.at, d.k === 'mood' || d.k === 'answer' || d.k === 'game' ? d.up : 0) < NEWS);
+  const news = docs.filter((d) => d.by !== a.me && !d.gone && !d.me && !passing(d) && a.now - Math.max(d.at, d.k === 'mood' || d.k === 'answer' || d.k === 'game' || d.k === 'move' || d.k === 'pinned' ? d.up : 0) < NEWS);
   const has = (k: AnyDoc['k']) => news.some((d) => d.k === k);
   const last = <K extends AnyDoc['k']>(k: K) => news.filter((d): d is Extract<AnyDoc, { k: K }> => d.k === k).sort((x, y) => x.up - y.up).at(-1);
   const out: Card[] = [];
@@ -68,7 +75,7 @@ export function cardsFor(docs: AnyDoc[], a: Around): Card[] {
   if (prefs.notifyChat && has('msg')) {
     const list = a.unread.length ? a.unread : news.filter((d): d is Doc<'msg'> => d.k === 'msg');
     const lines = list.slice(-4).map((m) => gist(m));
-    out.push({ id: 'chat', channel: 'chat', title: list.length > 4 ? `${name}, ${list.length} new` : name, body: lines.join('\n'), short: lines.at(-1), url: '/chat', face: list.at(-1)?.d.sticker });
+    out.push({ id: 'chat', channel: 'chat', title: list.length > 4 ? `${name}, ${list.length} new` : name, body: lines.join('\n'), short: lines.at(-1), url: '/chat', face: list.at(-1)?.d.sticker, back: { title: 'Write back', url: '/chat?write=1' } });
   }
 
   if (prefs.notifyTouches && has('touch')) {
@@ -87,6 +94,8 @@ export function cardsFor(docs: AnyDoc[], a: Around): Card[] {
     const mood = last('mood');
     const m = moodOf(mood?.d.m);
     if (mood && m) out.push({ id: 'mood', channel: 'together', title: `${name} ${m.is}`, body: mood.d.note || m.tip, url: '/', face: m.id, tone: m.tone, back: m.tone === 'marina' ? { title: 'Send a hug', url: '/?back=hug' } : undefined });
+    const pinned = last('pinned');
+    if (pinned) out.push({ id: 'pinned', channel: 'together', title: `${name} left you a note`, body: pinned.d.text ?? 'A drawing, for your home screen.', url: '/', face: 'shy', tone: 'cream', back: { title: 'Kiss back', url: '/?back=kiss' } });
     const answer = last('answer');
     if (answer?.d.q === a.question.id) out.push({ id: 'answer', channel: 'question', title: `${name} has answered`, body: a.question.done ? 'Both answers are open now.' : 'Yours opens them both.', url: '/', face: 'happy' });
     const letter = news.filter((d): d is Doc<'letter'> => d.k === 'letter');
@@ -110,7 +119,13 @@ export function cardsFor(docs: AnyDoc[], a: Around): Card[] {
       const g = GAMES.find((x) => x.id === game?.g);
       if (!g) continue;
       const fresh = news.some((d) => d.k === 'game' && d.id === id) && !news.some((d) => d.k === 'move' && d.d.game === id);
-      out.push({ id: 'game', channel: 'together', title: game!.over ? `${g.name}: it is decided` : fresh ? `${name} wants to play` : 'Your turn', body: game!.over ? 'Come and see who won.' : fresh ? `${g.name}. ${g.line}` : `${name} has played. ${g.name}.`, url: `/play/${id}`, face: 'silly', tone: 'sage' });
+      const said = told(g.id, news.filter((d): d is Doc<'move'> => d.k === 'move' && d.d.game === id).at(-1)?.d.v, name);
+      // Every single guess of theirs is not worth a ring.
+      if (said === null && !game!.over && !fresh) continue;
+      // Two of the games are questions already.
+      const called = /[?!]$/.test(g.name) ? g.name : `${g.name}.`;
+      const [title, body] = game!.over ? ENDS[g.id]?.(name) ?? [`${g.name}: it is decided`, 'Come and see who won.'] : fresh ? [`${name} wants to play`, `${called} ${g.line}`] : said ?? ['Your turn', `${name} has played. ${called}`];
+      out.push({ id: 'game', channel: 'together', title, body, url: `/play/${id}`, face: 'silly', tone: 'sage' });
     }
   }
 
@@ -118,6 +133,24 @@ export function cardsFor(docs: AnyDoc[], a: Around): Card[] {
   const hush = prefs.quiet && inQuiet(a.hour, prefs.quietFrom, prefs.quietTo);
   if (!prefs.previews) return [{ id: 'hidden', channel: hush ? 'quiet' : 'touch', title: BRAND.name, body: 'Something came for you.', url: '/' }];
   return hush ? out.map((c) => ({ ...c, channel: 'quiet' as const })) : out;
+}
+
+/** Not every game has a winner. */
+const ENDS: Partial<Record<string, (name: string) => [string, string]>> = {
+  draw: (name) => [`${name} has looked at your drawing`, 'Come and see what they made of it.'],
+  know: (name) => [`${name} has answered too`, 'Come and see how well you know each other.'],
+};
+
+/** What the other one has just done, in one sentence. Null if it is only one more try. */
+function told(g: string, v: unknown, name: string): [string, string] | null | undefined {
+  if (g === 'gelato') {
+    const { tries = [] } = (v ?? {}) as Partial<Cones>;
+    const [last, best] = [tries.at(-1) ?? 0, highest({ tries })];
+    return last === best ? [`${name} stacked ${last} ${last === 1 ? 'scoop' : 'scoops'}`, 'Can you go higher?'] : null;
+  }
+  if (g === 'draw') return (v as { ink?: unknown } | undefined)?.ink ? [`${name} drew something for you`, 'What is it? Come and guess.'] : null;
+  if (g === 'word') return ((v ?? {}) as Partial<Hidden>).tries?.length ? null : [`${name} hid a word for you`, 'You have six tries.'];
+  return undefined;
 }
 
 /** What happened at your window on the square. Always one card, and never a sound. */

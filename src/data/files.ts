@@ -26,6 +26,10 @@ export const files: Files = {
     const f = file(id);
     if (f.exists) f.delete();
   },
+  clear: async () => {
+    if (dir().exists) dir().delete();
+    folder = undefined;
+  },
   uri: async (id) => file(id).uri,
 };
 

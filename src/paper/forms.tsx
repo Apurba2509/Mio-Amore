@@ -1,26 +1,112 @@
 /** Writing on paper: a ruled line, a sheet of letter paper, words to choose from, and a luggage tag that says who it is for. */
-import { type ComponentRef, type ReactNode, useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, StyleSheet, TextInput, type TextInputProps, View } from 'react-native';
+import { type ComponentRef, type ReactNode, type Ref, type RefObject, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
+import { Platform, Pressable, StyleSheet, TextInput, type TextInputProps, useWindowDimensions, View } from 'react-native';
 import Animated, { interpolate, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Path } from 'react-native-svg';
 
 import { buzz } from '@/feel';
+import { heard, meant, type Typed, wrote } from '@/lib/typed';
 import { SPRING, TYPE } from '@/theme';
 
 import { Fibre, Ink, rest, Thread, usePaper } from './kit';
 
+export type Input = ComponentRef<typeof TextInput>;
+
+/**
+ * Somebody pressed Enter, or the button next to it. Whoever takes the text gives back what is to be done
+ * with it. First the line becomes empty, then it is done: a line that waits until everything is sent and
+ * drawn is still full when the next letter comes. Nothing given back: not taken, the text stays.
+ */
+export type Take = (text: string) => (() => unknown) | undefined | void | '' | false;
+/** Hands over what stands in a field. */
+export type Give = (take: Take) => void;
+
+type Plain = Omit<TextInputProps, 'defaultValue' | 'onChange' | 'onSubmitEditing'> & {
+  ref?: Ref<Input>;
+  /** Enter on the keyboard, with what really stands there. */
+  onEnter?: Take;
+  /** For a button next to the field that sends it. */
+  give?: Ref<Give>;
+};
+
+/**
+ * A text field without any looks. It keeps its text itself, and only tells us about it. If JavaScript
+ * writes back every letter it hears, it is a step behind whenever the phone is busy, and then letters
+ * get lost or change places. In a password nobody would even see it. So it only writes when somebody
+ * else has changed the text: emptied it after sending, or filled it in with a tap.
+ *
+ * Use this one or `Field`, never a TextInput with `value`.
+ */
+export function PlainField({ value = '', onChangeText, onEnter, give, ref, ...p }: Plain) {
+  const own = useRef<Typed>({ now: value, raw: value });
+  /** What stood there a moment ago, and when. */
+  const before = useRef(new Map<string, number>());
+  /** What we write into it. `ours` as long as nobody has typed since. */
+  const [page, setPage] = useState({ text: value, ours: false });
+
+  // Before anything else can happen: an ordinary effect would run after the next letter, and take
+  // the letter before it for a change by somebody else.
+  useLayoutEffect(() => {
+    const k = own.current;
+    if (value === k.now) return;
+    // Only the echo of something typed just now.
+    if (value && Date.now() - (before.current.get(value) ?? 0) < 600) return;
+    before.current.clear();
+    wrote(k, value);
+    setPage({ text: value, ours: true });
+  }, [value]);
+  const mine = useRef<Input>(null);
+  useImperativeHandle(ref, () => mine.current!);
+  useLayoutEffect(() => {
+    if (!page.ours) return;
+    own.current.sent = performance.now();
+    // What a tap has filled in goes on at its end.
+    if (page.text && Platform.OS !== 'web') mine.current?.setSelection(page.text.length, page.text.length);
+  }, [page]);
+
+  const hear = (stands: string, at: number) => {
+    const k = own.current;
+    if (before.current.size > 60) before.current.clear();
+    before.current.set(k.now, Date.now());
+    const again = heard(k, stands, at);
+    const text = k.now;
+    setPage((was) => (again ? { text, ours: true } : was.ours ? { text: was.text, ours: false } : was));
+    onChangeText?.(text);
+  };
+  const hand = (take: Take, text: string, stands?: string) => {
+    const work = take(text);
+    if (typeof work !== 'function') return;
+    before.current.clear();
+    wrote(own.current, '', stands);
+    setPage({ text: '', ours: true });
+    setTimeout(work);
+  };
+  useImperativeHandle(give, () => (take) => hand(take, own.current.now));
+
+  return (
+    <TextInput
+      ref={mine}
+      {...p}
+      {...(Platform.OS === 'web' ? { value } : { value: page.ours ? page.text : undefined, defaultValue: page.text })}
+      onChange={(e) => hear(e.nativeEvent.text, e.timeStamp)}
+      onSubmitEditing={onEnter && ((e) => hand(onEnter, meant(own.current, e.nativeEvent.text, e.timeStamp), e.nativeEvent.text))}
+    />
+  );
+}
+
 /** One ruled line. Handwriting by default: it is a person writing. */
-export function Field({ kind = 'hand', style, focusAfter, ...p }: TextInputProps & { kind?: 'hand' | 'h2'; /** Puts the cursor here once the page has arrived, so the keyboard does not make it stutter. */ focusAfter?: number }) {
+export function Field({ kind = 'hand', style, focusAfter, field, ...p }: Omit<Plain, 'ref'> & { kind?: 'hand' | 'h2' | 'h1'; /** Puts the cursor here once the page has arrived, so the keyboard does not make it stutter. */ focusAfter?: number; /** To put the cursor here from the field before. */ field?: RefObject<Input | null> }) {
   const t = usePaper();
-  const input = useRef<ComponentRef<typeof TextInput>>(null);
+  const mine = useRef<Input>(null);
+  const input = field ?? mine;
   useEffect(() => {
     if (!focusAfter) return;
     const f = setTimeout(() => input.current?.focus(), focusAfter);
     return () => clearTimeout(f);
-  }, [focusAfter]);
+  }, [focusAfter, input]);
   return (
     <View>
-      <TextInput ref={input} placeholderTextColor={t.faint} selectionColor={t.cherry} cursorColor={t.cherry} maxFontSizeMultiplier={1.3} {...p} style={[TYPE[kind], s.field, { color: t.ink }, style]} />
+      <PlainField ref={input} placeholderTextColor={t.faint} selectionColor={t.cherry} cursorColor={t.cherry} maxFontSizeMultiplier={1.3} {...p} style={[TYPE[kind], s.field, { color: t.ink }, style]} />
       <View style={[s.rule, { backgroundColor: t.line }]} />
     </View>
   );
@@ -40,15 +126,20 @@ export function Shake({ n, children }: { n: number; children: ReactNode }) {
 /** Letter paper with ruled lines that grows as you write. */
 export function LetterPaper({ value, onChange, placeholder, autoFocus, max = 600 }: { value: string; onChange: (s: string) => void; placeholder: string; autoFocus?: boolean; max?: number }) {
   const t = usePaper();
-  const [h, setH] = useState(LINE * 4);
-  const rows = Math.max(4, Math.ceil(h / LINE));
+  // A small phone begins with a shorter page, so that what comes below it can be seen as well.
+  const least = useWindowDimensions().height < 780 ? 3 : 4;
+  const [h, setH] = useState(0);
+  const rows = Math.max(least, Math.ceil(h / LINE));
+  const input = useRef<Input>(null);
   return (
-    <View style={[s.letter, { backgroundColor: t.cream.bg, height: rows * LINE + 26 }, rest(t, 2)]}>
+    // Anywhere on the paper is a good place to start writing, not only on the lines.
+    <Pressable accessible={false} onPress={() => input.current?.focus()} style={[s.letter, { backgroundColor: t.cream.bg, height: rows * LINE + 26 }, rest(t, 2)]}>
       <View style={s.under}>
         <Fibre card strength={0.8} />
         {Array.from({ length: rows }, (_, i) => <View key={i} style={{ position: 'absolute', left: 16, right: 16, top: 12 + (i + 1) * LINE - 5, height: 1, backgroundColor: t.cream.line }} />)}
       </View>
-      <TextInput
+      <PlainField
+        ref={input}
         multiline
         scrollEnabled={false}
         value={value}
@@ -64,7 +155,7 @@ export function LetterPaper({ value, onChange, placeholder, autoFocus, max = 600
         textAlignVertical="top"
         style={[TYPE.hand, s.writing, { color: t.cream.ink, minHeight: rows * LINE }]}
       />
-    </View>
+    </Pressable>
   );
 }
 

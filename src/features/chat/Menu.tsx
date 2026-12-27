@@ -48,7 +48,9 @@ export function Menu({ holding, onClose, onAnswer }: { holding: Holding; onClose
   ];
   // It moves only as far as it must, so there is room for everything around it.
   const under = lines.length * LINE + 26;
-  const tall = Math.min(at.h, height * 0.44);
+  const tall = Math.min(Math.ceil(at.h) + 2, height * 0.44);
+  // A hair wider than what was measured. Exactly as wide, rounding may push the last word onto a line nobody sees.
+  const wide = Math.ceil(at.w) + 2;
   const top = Math.max(inset.top + STRIP + 24, Math.min(at.y, height - inset.bottom - tall - under - 24));
   const shade = useAnimatedStyle(() => ({ opacity: p.get() }));
   const body = useAnimatedStyle(() => ({ transform: [{ translateY: at.y + (top - at.y) * p.get() }, { scale: 1 + 0.02 * p.get() }] }));
@@ -61,7 +63,7 @@ export function Menu({ holding, onClose, onAnswer }: { holding: Holding; onClose
       <Animated.View style={[StyleSheet.absoluteFill, s.shade, shade]}>
         <Pressable accessibilityRole="button" accessibilityLabel="Close" style={StyleSheet.absoluteFill} onPress={onClose} />
       </Animated.View>
-      <Animated.View style={[s.body, { left: at.x, width: at.w, maxHeight: tall, transformOrigin: row.mine ? 'right' : 'left' }, body]}>
+      <Animated.View style={[s.body, { left: row.mine ? at.x + at.w - wide : at.x, width: wide, maxHeight: tall, transformOrigin: row.mine ? 'right' : 'left' }, body]}>
         <SlipBody {...holding} />
       </Animated.View>
       {row.m.me ? null : (

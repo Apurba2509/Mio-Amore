@@ -1,15 +1,16 @@
 /** Drawings in wool: seen on paper, drawn again stroke by stroke, and the pad they are made on. */
-import { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import { memo, type ReactNode, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
-import Animated, { Easing, type SharedValue, useAnimatedProps, useAnimatedStyle, useDerivedValue, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, type SharedValue, useAnimatedProps, useAnimatedStyle, useDerivedValue, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
-import { scheduleOnRN } from 'react-native-worklets';
+import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
 
 import { DYE_NAMES, type Dye } from '@/data/look';
 import type { Drawing } from '@/data/types';
 import { buzz, feel } from '@/feel';
 import { line, long, MOST, pack, unpack, weight } from '@/lib/ink';
+import { Shake } from '@/paper/forms';
 import { Fibre, Ink, Label, rest, Stitched, usePaper } from '@/paper/kit';
 import { css, DYES, type RGB } from '@/scene/light';
 
@@ -65,18 +66,50 @@ export const InkView = memo(function InkView({ ink, width, auto }: { ink: Drawin
   );
 });
 
+/** A stroke that has just come runs over the paper, after the ones that came with it. */
+function Stroke({ d, c, b, len, fresh, busy }: { d: string; c: string; b: number; len: number; fresh: boolean; /** Until when the hand is busy with the strokes before this one. */ busy: RefObject<number> }) {
+  const at = useSharedValue(fresh ? 0 : 1);
+  useEffect(() => {
+    if (!fresh) return;
+    const takes = Math.max(160, Math.min(900, len * 0.7));
+    const wait = Math.max(0, busy.current - Date.now());
+    busy.current = Date.now() + wait + takes;
+    at.set(withDelay(wait, withTiming(1, { duration: takes, easing: Easing.inOut(Easing.quad) })));
+  }, [at, busy, fresh, len]);
+  return <Thread d={d} c={c} b={b} len={len} from={0} to={1} at={at} />;
+}
+
+/** A drawing somebody is still working on. What was there when I came is there, and what comes is drawn before my eyes. */
+export const InkLive = memo(function InkLive({ ink, width }: { ink: Drawing; width: number }) {
+  const [before] = useState(ink.s.length);
+  const busy = useRef(0);
+  const strokes = useMemo(() => ink.s.map((k) => {
+    const pts = unpack(k.p);
+    return { c: k.c, b: k.b, d: line(pts), len: long(pts) + 1 };
+  }), [ink]);
+  return (
+    <Svg width={width} height={(width * ink.h) / 1000} viewBox={`0 0 1000 ${ink.h}`} accessibilityLabel="A drawing that is still being made">
+      {strokes.map((k, i) => <Stroke key={`${i}:${k.d.slice(0, 24)}`} {...k} fresh={i >= before} busy={busy} />)}
+    </Svg>
+  );
+});
+
 const THICK = [12, 24, 44];
 const TALL = 1060;
 
-export function DoodlePad({ onDone, to }: { onDone: (d: Drawing) => void; to: string }) {
+export function DoodlePad({ onDone, onChange, start, to, middle, plain, button = 'Send it' }: { onDone: (d: Drawing) => void; /** After every stroke. */ onChange?: (d: Drawing) => void; /** To go on where I stopped. */ start?: Drawing; to: string; /** Instead of the button, if there is nothing to send. */ middle?: ReactNode; /** Something else says already what it is for. */ plain?: boolean; button?: string }) {
   const t = usePaper();
   const win = useWindowDimensions();
-  const w = Math.min(win.width - 44, 516, (win.height * 0.5 * 1000) / TALL);
-  const [strokes, setStrokes] = useState<(Drawing['s'][number] & { d: string })[]>([]);
+  const w = Math.min(win.width - 44, 516, (win.height * (plain ? 0.46 : 0.5) * 1000) / TALL);
+  const [strokes, setStrokes] = useState<(Drawing['s'][number] & { d: string })[]>(() => start?.s.map((k) => ({ ...k, d: line(unpack(k.p)) })) ?? []);
   const [c, setC] = useState<Dye>('cherry');
   const [b, setB] = useState(1);
+  const [no, setNo] = useState(0);
   const k = 1000 / w;
   const pts = useSharedValue<number[]>([]);
+  /** Which stroke is under the finger. */
+  const nth = useSharedValue(0);
+  const kept = useRef(0);
   // The line under the finger is drawn on the thread that hears the finger.
   const live = useDerivedValue(() => {
     const p = pts.get();
@@ -87,19 +120,35 @@ export function DoodlePad({ onDone, to }: { onDone: (d: Drawing) => void; to: st
     return d;
   });
   const now = useAnimatedProps(() => ({ d: live.get() }));
+  const said = useRef(strokes);
+  useEffect(() => {
+    if (said.current === strokes) return;
+    said.current = strokes;
+    onChange?.({ h: TALL, s: strokes.map(({ c: col, b: thick, p }) => ({ c: col, b: thick, p })) });
+  }, [onChange, strokes]);
   const full = strokes.reduce((n, s) => n + s.p.length, 0) > MOST;
-  const keep = (p: number[]) => {
+  const keep = (p: number[], n: number) => {
     if (p.length < 2) return;
     const packed = pack(p);
+    kept.current = n;
     setStrokes((all) => [...all, { c, b: THICK[b], p: packed, d: line(unpack(packed)) }]);
-    pts.set([]);
   };
+  // The line under the finger only goes when the finished one lies there, or it would blink. Unless a new one has begun.
+  useEffect(() => {
+    const n = kept.current;
+    const f = requestAnimationFrame(() => scheduleOnUI(() => {
+      'worklet';
+      if (nth.get() === n) pts.set([]);
+    }));
+    return () => cancelAnimationFrame(f);
+  }, [nth, pts, strokes]);
   const pan = usePanGesture({
     minDistance: 0,
     maxPointers: 1,
     enabled: !full,
     onBegin: (e) => {
       'worklet';
+      nth.set(nth.get() + 1);
       pts.set([e.x * k, e.y * k]);
     },
     onUpdate: (e) => {
@@ -108,14 +157,18 @@ export function DoodlePad({ onDone, to }: { onDone: (d: Drawing) => void; to: st
       const [x, y] = [Math.max(0, Math.min(1000, e.x * k)), Math.max(0, Math.min(1060, e.y * k))];
       if (Math.hypot(x - p[p.length - 2], y - p[p.length - 1]) > 5) pts.set([...p, x, y]);
     },
-    onFinalize: () => {
+    onFinalize: (e) => {
       'worklet';
-      scheduleOnRN(keep, pts.get());
+      // A quick stroke ends where the finger left the paper, not where it was heard of last.
+      const p = pts.get();
+      const [x, y] = [Math.max(0, Math.min(1000, e.x * k)), Math.max(0, Math.min(1060, e.y * k))];
+      if (!e.canceled && p.length > 1 && Math.hypot(x - p[p.length - 2], y - p[p.length - 1]) > 5) pts.set([...p, x, y]);
+      scheduleOnRN(keep, pts.get(), nth.get());
     },
   });
   return (
     <View style={s.pad}>
-      <Ink kind="h2">Draw something for {to}</Ink>
+      {plain ? null : <Ink kind="h2">Draw something for {to}</Ink>}
       <GestureDetector gesture={pan}>
         <View style={[s.sheet, { width: w, height: (w * TALL) / 1000, backgroundColor: t.cream.bg }, rest(t, 2)]} accessible accessibilityLabel="Drawing paper">
           <View style={s.under}>
@@ -132,9 +185,11 @@ export function DoodlePad({ onDone, to }: { onDone: (d: Drawing) => void; to: st
           </Svg>
           {strokes.length ? null : (
             <View style={s.empty}>
-              <Ink kind="hand" color="#B79C8A">
-                with a finger, in wool
-              </Ink>
+              <Shake n={no}>
+                <Ink kind="hand" color="#B79C8A">
+                  with a finger, in wool
+                </Ink>
+              </Shake>
             </View>
           )}
         </View>
@@ -150,7 +205,7 @@ export function DoodlePad({ onDone, to }: { onDone: (d: Drawing) => void; to: st
       </View>
       <View style={s.end}>
         <Stitched title="Undo" color={strokes.length ? t.soft : t.line} onPress={() => { feel.tap(); setStrokes((a) => a.slice(0, -1)); }} />
-        <Label title="Send it" onPress={() => (strokes.length ? onDone({ h: TALL, s: strokes.map(({ c: col, b: thick, p }) => ({ c: col, b: thick, p })) }) : feel.oops())} />
+        {middle ?? <Label title={button} onPress={() => (strokes.length ? onDone({ h: TALL, s: strokes.map(({ c: col, b: thick, p }) => ({ c: col, b: thick, p })) }) : (feel.oops(), setNo(no + 1)))} />}
         <Stitched title="Clear" color={strokes.length ? t.soft : t.line} onPress={() => { feel.tap(); setStrokes([]); }} />
       </View>
       {full ? <Ink soft center>The sheet is full. It is lovely like this.</Ink> : null}

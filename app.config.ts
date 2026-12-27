@@ -1,7 +1,16 @@
 import type { ExpoConfig } from 'expo/config';
-import { type ConfigPlugin, withAndroidManifest } from 'expo/config-plugins';
+import { AndroidConfig, type ConfigPlugin, withAndroidManifest } from 'expo/config-plugins';
 
 import brand from './brand.json';
+
+/** A sound library inside react-native-compressor asks for Google's backup. Ours says no (see allowBackup), and ours counts. */
+const withoutBackup: ConfigPlugin = (config) =>
+  withAndroidManifest(config, (c) => {
+    c.modResults = AndroidConfig.Manifest.ensureToolsAvailable(c.modResults);
+    const app = AndroidConfig.Manifest.getMainApplicationOrThrow(c.modResults);
+    app.$['tools:replace'] = [app.$['tools:replace'], 'android:allowBackup'].filter(Boolean).join(',');
+    return c;
+  });
 
 /** Android refuses plain http. Only a test build that talks to the local server may do it; the real app never can. */
 const withLocalServer: ConfigPlugin = (c) =>
@@ -15,7 +24,8 @@ const withLocalServer: ConfigPlugin = (c) =>
 const widget = (name: string, displayName: string, description: string, wide = false) => ({
   name, displayName, description,
   ios: { supportedFamilies: wide ? ['systemMedium' as const] : ['systemSmall' as const], contentMarginsDisabled: true, initialLayout: './src/features/out/Widgets.ios.tsx' },
-  android: { targetCellWidth: wide ? 4 : 2, targetCellHeight: 2, minWidth: wide ? 250 : 110, minHeight: 110, resizeMode: 'both' as const, initialLayout: './src/features/out/Widgets.android.tsx' },
+  // Android has frames of our own, in modules/home-screen.
+  android: null,
 });
 
 /**
@@ -47,13 +57,16 @@ const config: ExpoConfig = {
       backgroundColor: '#1C5A68',
     },
     softwareKeyboardLayoutMode: 'resize',
+    // Android would copy the app's files into a Google backup, and there they would lie unsealed.
+    // Whoever signs in on a new phone gets everything back from our own sealed copy.
+    allowBackup: false,
     // Location is only ever shared from a visible foreground service, so the
     // "always allow" permission is never requested.
     blockedPermissions: ['android.permission.ACCESS_BACKGROUND_LOCATION'],
     ...(process.env.GOOGLE_SERVICES_JSON ? { googleServicesFile: process.env.GOOGLE_SERVICES_JSON } : {}),
   },
-  // From `npx eas-cli init`. Without it the app works, only without instant notifications.
-  ...(process.env.EAS_PROJECT_ID ? { extra: { eas: { projectId: process.env.EAS_PROJECT_ID } } } : {}),
+  // The project at expo.dev that passes on the knocks (instant notifications) and can build for the stores.
+  extra: { eas: { projectId: process.env.EAS_PROJECT_ID || brand.expoProject } },
   web: {
     output: 'single',
     bundler: 'metro',
@@ -94,6 +107,7 @@ const config: ExpoConfig = {
     [
       'expo-widgets',
       {
+        // On Android this library only draws our notifications.
         enableAndroid: true,
         // Only frames: what they show is painted by the app (src/features/out).
         widgets: [
@@ -114,4 +128,4 @@ const config: ExpoConfig = {
   ],
 };
 
-export default withLocalServer(config);
+export default withoutBackup(withLocalServer(config));

@@ -1,0 +1,20 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.mioamore'
+version = '1.0.0'
+
+android {
+  namespace "com.mioamore.homescreen"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+}
+
+dependencies {
+  // The heart on a widget wakes the app's own background task. The same version as in expo-background-task.
+  implementation 'androidx.work:work-runtime-ktx:2.10.5'
+}

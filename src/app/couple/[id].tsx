@@ -9,13 +9,15 @@ import { useSession } from '@/data';
 import type { Following, Post } from '@/data/piazza';
 import { Picture, PostCard } from '@/features/piazza/PostCard';
 import { CoupleLine, openPage } from '@/features/piazza/sheets';
-import { useActivity, useApi, useAsked } from '@/features/piazza/state';
+import { useActivity, useApi, useAsked, useMyProfile } from '@/features/piazza/state';
+import { outside } from '@/features/piazza/Two';
 import { feel } from '@/feel';
 import { longDate } from '@/lib/dates';
 import { Arrow } from '@/paper/Calendar';
+import { Face } from '@/paper/Face';
 import { Fibre, Ink, Label, Press, Stitched, usePaper } from '@/paper/kit';
 import { ask, slip } from '@/paper/Over';
-import { Portrait } from '@/paper/portrait';
+import { UnderClock } from '@/paper/UnderClock';
 
 export default function Couple() {
   const { id = '' } = useLocalSearchParams<{ id: string }>();
@@ -25,7 +27,10 @@ export default function Couple() {
   const { couple } = useSession();
   const ours = id === couple?.id;
   const api = useApi();
-  const p = useAsked(api && (() => api.profile(id)), [api, id]);
+  // Our own page is shared with the sheet that changes it, so a change is here at once.
+  const own = useMyProfile();
+  const asked = useAsked(api && !ours ? () => api.profile(id) : undefined, [api, id, ours]);
+  const p = ours ? { data: own.profile, state: own.state, again: own.again } : asked;
   const f = useAsked(api && !ours ? () => api.following(id) : undefined, [api, id, ours]);
   const posts = useAsked<Post[] | 'shut'>(api ? () => api.posts(id).catch((e: { code?: string }) => {
     // Behind a closed curtain: not an error, only not for us yet.
@@ -38,11 +43,17 @@ export default function Couple() {
   useEffect(() => {
     if (letIn) void askAgain();
   }, [askAgain, letIn]);
+  // Taken down just now: there is nothing left to stand in front of.
+  const down = ours && own.state === 'ok' && !own.profile;
+  useEffect(() => {
+    if (down) router.replace('/piazza');
+  }, [down]);
   const guests = useAsked(api && ours ? () => api.followers() : undefined, [api, ours]);
   const [open, setOpen] = useState<string>();
   const who = p.data;
   const list = Array.isArray(posts.data) ? posts.data : [];
-  const w = (Math.min(width, 620) - 44 - 20) / 3;
+  // A hair less than a third, or the third photo may slip into the next row.
+  const w = Math.floor(((Math.min(width, 620) - 44 - 20) / 3) * 10) / 10;
 
   const follow = async () => {
     if (!api || !who) return;
@@ -70,8 +81,8 @@ export default function Couple() {
           <View style={s.who}>
             <View style={s.two}>
               {who.looks.slice(0, 2).map((l, i) => (
-                <View key={i} style={{ marginLeft: i ? -26 : 0, transform: [{ rotate: `${i ? -5 : 5}deg` }] }}>
-                  <Portrait cast={{ ...l, eyes: 'happy', mouth: 'w', blush: 2 }} size={124} />
+                <View key={i} style={{ marginLeft: i ? -34 : 0 }}>
+                  <Face who={outside(l)} size={138} tilt={i ? 4 : -5} eyes="happy" framed />
                 </View>
               ))}
             </View>
@@ -96,7 +107,7 @@ export default function Couple() {
         ) : null}
         {posts.data === 'shut' ? (
           <Ink soft center style={s.pad}>
-            The curtain is closed. Knock, and they decide.
+            {who?.open ? 'Look in, and you see what they put up.' : 'The curtain is closed. Knock, and they decide.'}
           </Ink>
         ) : one ? (
           <View>
@@ -137,6 +148,7 @@ export default function Couple() {
           </View>
         ) : null}
       </ScrollView>
+      <UnderClock />
     </View>
   );
 }

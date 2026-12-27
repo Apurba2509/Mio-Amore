@@ -1,8 +1,11 @@
 /** The Piazza as the screens see it: what is there now, and a way to ask again. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { kv, outbox, piazza, session, useOutbox, useSession } from '@/data';
+import { identity, kv, outbox, piazza, session, useOutbox, useSession } from '@/data';
+import type { PublicLook } from '@/data/look';
 import type { Activity, Media, PiazzaApi, Post, Profile } from '@/data/piazza';
+
+import { rawMedia } from './ready';
 
 export function useApi(): PiazzaApi | undefined {
   const { couple, demo, local, status } = useSession();
@@ -50,6 +53,19 @@ export function useAsked<T>(ask: (() => Promise<T>) | undefined, deps: unknown[]
   return { data, state, again, setData };
 }
 
+/**
+ * My half of the picture in our window, brought up to date: a new hat, or a photo that came or went.
+ * Only mine. The other half may be newer than what this phone knows, so it is left as it lies there.
+ */
+async function freshen(api: PiazzaApi, p: Profile): Promise<Profile> {
+  const { uid, looks } = identity();
+  const i = looks.findIndex((l) => l.by === uid);
+  const same = (a: PublicLook | undefined, b: PublicLook) => !!a && (['coat', 'wear', 'dye', 'by', 'face'] as const).every((k) => a[k] === b[k]);
+  if (i < 0 || same(p.looks[i], looks[i])) return p;
+  const next = { ...p, looks: looks.map((l, k) => (k === i ? l : p.looks[k] ?? l)) };
+  return api.saveProfile(next).then(() => next, () => p);
+}
+
 let mine: { couple: string; p?: Profile; /** From last time. Good to show, but still to be asked for. */ old?: boolean } | undefined;
 const subs = new Set<() => void>();
 /** What we knew last time, if we know nothing newer. */
@@ -61,7 +77,17 @@ function recall(couple: string | undefined) {
   return mine?.couple === couple;
 }
 
-/** Our own page. Asked for once, and again whenever we change it. */
+/** Remember our own page, on every screen that shows it and for the next start. */
+function keepMine(couple: string, p: Profile | undefined) {
+  mine = { couple, p };
+  // So the closed app knows whether there is a window to look at.
+  kv.set('has-window', p ? '1' : '');
+  const name = page(couple, 'me');
+  if (name) kv.set(`page:${name}`, JSON.stringify(p ?? null));
+  subs.forEach((f) => f());
+}
+
+/** Our own page. Asked for once. Whoever changes it hands the new one over with `put`: no need to ask for what one has just written. */
 export function useMyProfile() {
   const api = useApi();
   const { couple } = useSession();
@@ -76,38 +102,39 @@ export function useMyProfile() {
   }, []);
   const ask = useCallback(() => {
     if (!api || !couple) return Promise.resolve();
-    return api.myProfile().then((p) => {
-      mine = { couple: couple.id, p };
-      // So the closed app knows whether there is a window to look at.
-      kv.set('has-window', p ? '1' : '');
-      const name = page(couple.id, 'me');
-      if (name) kv.set(`page:${name}`, JSON.stringify(p ?? null));
+    return api.myProfile().then((p) => p && freshen(api, p)).then((p) => {
+      keepMine(couple.id, p);
       setState('ok');
-      subs.forEach((f) => f());
       if (p) void outbox.run();
     }, () => setState('failed'));
   }, [api, couple]);
   useEffect(() => {
     if (mine?.couple !== couple?.id || mine?.old) void ask();
   }, [ask, couple?.id]);
-  return { profile: mine?.couple === couple?.id ? mine?.p : undefined, state, again: ask };
+  const put = useCallback((p: Profile) => {
+    keepMine(p.couple, p);
+    setState('ok');
+  }, []);
+  return { profile: mine?.couple === couple?.id ? mine?.p : undefined, state, again: ask, put };
 }
 
 /** Where a picture or film lies, as soon as it is on this phone. */
 export function useMedia(couple: string, m: Media | undefined) {
   const api = useApi();
   const [uri, setUri] = useState<string | number>();
+  // Just posted from this phone: shown as it is, while the small one is still being made.
+  const own = m && rawMedia(m.id);
   useEffect(() => {
     let on = true;
     setUri(undefined);
-    if (m && api) void api.mediaUri(couple, m).then((u) => on && setUri(u)).catch(() => {});
+    if (m && api && !own) void api.mediaUri(couple, m).then((u) => on && setUri(u)).catch(() => {});
     return () => {
       on = false;
     };
     // A picture never changes. Its name says it all.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [api, couple, m?.id]);
-  return uri;
+  }, [api, couple, m?.id, own]);
+  return own ?? uri;
 }
 
 /** The pretend couple starts over every time, so nothing of theirs is kept. */

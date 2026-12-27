@@ -22,7 +22,7 @@ import { aheadNow, remindersNow } from '@/features/ahead';
 import { dayOf } from '@/lib/dates';
 
 import { cardsFor, squareCard } from './cards';
-import { refreshWidgets } from './hang';
+import { refreshWidgets, sendKisses } from './hang';
 import { knocker } from './push';
 import { ring, setReminders } from './ring';
 
@@ -57,7 +57,7 @@ async function tell() {
       const g = store.get<'game'>(id)?.d;
       return g && { g: g.g, over: !!g.over };
     },
-  }), them.look);
+  }), them.look, them.face?.small);
 }
 store.onRemote((docs) => {
   if (looking()) return;
@@ -97,6 +97,9 @@ export function wake(): Promise<void> {
     const asleep = session.state.status === 'in';
     await session.boot();
     if (session.state.status !== 'in' || session.state.demo) return;
+    // What can be done without a connection comes first: kisses from the home screen, and a widget that has another size now.
+    sendKisses();
+    await refreshWidgets();
     if (asleep) await within(5000, session.freshen());
     await session.caughtUp(20_000);
     await within(10_000, gifts.look());

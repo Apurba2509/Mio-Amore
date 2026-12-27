@@ -4,7 +4,7 @@
  * along it, from you to them or from them to you.
  */
 import { router } from 'expo-router';
-import { memo, useEffect, useMemo } from 'react';
+import { memo, useEffect } from 'react';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { cancelAnimation, Easing, useAnimatedProps, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,8 +14,8 @@ import { type Someone, useLive } from '@/data';
 import { feel } from '@/feel';
 import { ago } from '@/lib/dates';
 import { Arrow } from '@/paper/Calendar';
+import { Face } from '@/paper/Face';
 import { Fibre, Ink, usePaper } from '@/paper/kit';
-import { Portrait } from '@/paper/portrait';
 import { SPRING } from '@/theme';
 
 const String_ = Animated.createAnimatedComponent(Path);
@@ -91,7 +91,6 @@ export const Strung = memo(function Strung({ them, sent, came }: { them: Someone
     return { d };
   }, [w]);
   const face = useAnimatedStyle(() => ({ transform: [{ translateY: -4 * nod.get() }, { rotate: `${-7 * nod.get()}deg` }, { scale: 1 + 0.06 * nod.get() }] }));
-  const cast = useMemo(() => ({ ...them.look, eyes: writing ? 'happy' : 'dot', mouth: 'w', blush: 1 }) as const, [them.look, writing]);
   return (
     <View style={[s.head, { paddingTop: inset.top + 4, backgroundColor: t.night ? '#2C1F1F' : '#FFFAF0' }]}>
       <View style={[StyleSheet.absoluteFill, s.clip]}>
@@ -110,7 +109,7 @@ export const Strung = memo(function Strung({ them, sent, came }: { them: Someone
           }}
           style={s.who}>
           <Animated.View style={face}>
-            <Portrait cast={cast} size={50} crop="face" />
+            <Face who={them} size={50} tilt={-3} eyes={writing ? 'happy' : 'dot'} />
           </Animated.View>
           <View style={s.words}>
             <Ink kind="h2" numberOfLines={1}>

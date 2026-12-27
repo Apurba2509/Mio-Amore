@@ -10,17 +10,19 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { LAB } from '@/config/lab';
 import { questionFor } from '@/content/questions';
 import { touchOf } from '@/content/touches';
-import { gifts, live, store, useHome, useList, useLive, useMe, useSession, useThem, useToday } from '@/data';
+import { gifts, kv, live, store, useHome, useList, useLive, useMe, useSession, useThem, useToday } from '@/data';
 import type { TouchKind } from '@/data/types';
-import { DEMO, DEMO_PHOTOS } from '@/demo/seed';
+import { DEMO } from '@/demo/seed';
 import { useAhead, useReminders } from '@/features/ahead';
 import { onTouched } from '@/features/arrivals';
 import { BayView, type BayHandle } from '@/features/home/BayView';
 import { FACES, faceFor, REACT } from '@/features/home/casting';
 import { Endpaper } from '@/features/home/Endpaper';
+import { Pinned } from '@/features/home/Pinned';
+import { MapScrap } from '@/features/home/MapScrap';
 import { Bottle, type Coming, ComingUp, Feelings, Gifts, NextArrival, type OnPage, OnThePage } from '@/features/home/Sections';
-import { Apart, helloAt, skyGlow, Soon, Together } from '@/features/home/Sky';
 import { moodFace, openAnswer, openDate, openMood } from '@/features/home/sheets';
+import { Apart, helloAt, skyGlow, Soon, Together } from '@/features/home/Sky';
 import { countMoments } from '@/features/moments';
 import { Opening } from '@/features/Opening';
 import { Pretend, Seat } from '@/features/start/Seat';
@@ -29,13 +31,15 @@ import { clock12, dayOf, shortDate, weekday } from '@/lib/dates';
 import { apartness, distanceKm, distanceText } from '@/lib/geo';
 import { getSun } from '@/lib/sun';
 import { burst } from '@/paper/Burst';
-import { slip } from '@/paper/Over';
 import { DOCK_H } from '@/paper/Dock';
+import { Face } from '@/paper/Face';
 import type { KeepName } from '@/paper/keep';
 import { Fibre, Ink, usePaper } from '@/paper/kit';
+import { isOpen, slip, unslip } from '@/paper/Over';
 import { usePortrait, warmPortraits } from '@/paper/portrait';
 import { type Flight, FlightLayer, toss } from '@/paper/Throw';
-import { useSceneClock } from '@/scene/clock';
+import { UnderClock } from '@/paper/UnderClock';
+import { isCovered, useAwake, useSceneClock } from '@/scene/clock';
 import { daylight, useDaylight } from '@/scene/daylight';
 import type { Cast } from '@/scene/FeltOtter';
 import { bayLevel } from '@/scene/harbour';
@@ -106,6 +110,8 @@ export default function Home() {
   const castThem: Cast = useMemo(() => ({ ...them.look, ...(react ? REACT[react] : faceFor(theirMood?.d.m)) }), [react, theirMood, them.look]);
 
   const km = mine.spot && theirs?.spot ? distanceKm(mine.spot, theirs.spot) : undefined;
+  const [mineThere, theirsThere] = [!!mine.spot, !!theirs?.spot];
+  const where = useMemo(() => ({ km, me: mineThere, them: theirsThere }), [km, mineThere, theirsThere]);
 
   /* ------------------------------------------------ sending small things */
   const bay = useRef<BayHandle>(null);
@@ -164,6 +170,8 @@ export default function Home() {
   const [answering, setAnswering] = useState(false);
   const answer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const onHold = useCallback((on: boolean) => {
+    // Whatever was said about it: you are doing it now.
+    if (on) unslip();
     live.set({ hold: on ? Date.now() : undefined }, true);
     // The pretend partner always reaches back, after a beat.
     clearTimeout(answer.current);
@@ -172,6 +180,33 @@ export default function Home() {
   const onTogether = useCallback((on: boolean) => {
     if (on) burst({ kind: 'hearts', x: width / 2, y: waterY + (sceneH - waterY) * 0.42 - scrolled.current * 0.6, n: 14 });
   }, [sceneH, waterY, width]);
+
+  // Nobody finds this by themselves. Said once in a quiet moment, and whenever the other one reaches out first.
+  const front = useAwake();
+  const reaching = !!theirs?.hold;
+  const seated = them.here;
+  useEffect(() => {
+    if (!front || !opened || !seated || kv.get('knows-hands')) return;
+    const f = setTimeout(() => {
+      if (isOpen() || isCovered() || scrolled.current > 40) return;
+      kv.set('knows-hands', '1');
+      slip({ keep: 'hug', title: 'You can hold hands here', body: `Hold a finger on the water, and your otter reaches for ${them.name}.`, ms: 7000 });
+    }, demo ? 14_000 : 45_000);
+    return () => clearTimeout(f);
+    // Said once. A change of the name is no reason to begin again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [front, demo, opened, seated]);
+  useEffect(() => {
+    if (!front || !reaching || demo) return;
+    const f = setTimeout(() => {
+      if (live.mine.hold) return;
+      kv.set('knows-hands', '1');
+      feel.heartbeat();
+      slip({ keep: 'hug', title: `${them.name} reaches for you`, body: 'Hold a finger on the water to take the hand.', ms: 5000 });
+    }, 900);
+    return () => clearTimeout(f);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [front, demo, reaching]);
 
   /* -------------------------------------------------------------- the page */
   const onScroll = useAnimatedScrollHandler((e) => {
@@ -216,7 +251,8 @@ export default function Home() {
   }), [them.name]);
 
   const loves = useList('react');
-  const prints: OnPage[] = useMemo(() => memories.slice(-2).map((m) => ({ id: m.id, caption: m.d.title, source: DEMO_PHOTOS[m.id], loved: loves.some((r) => r.d.on === m.id) })).filter((p) => p.source), [loves, memories]);
+  // The two newest photos of your album. Not a secret of mine: somebody might look over my shoulder.
+  const prints: OnPage[] = useMemo(() => memories.filter((m) => m.d.photos.length && !m.me).slice(-2).map((m) => ({ id: m.id, caption: m.d.title, photo: m.d.photos[0], loved: loves.some((r) => r.d.on === m.id) })), [loves, memories]);
   const love = useCallback((id: string) => void store.put('react', { on: id, e: 'heart' }, { id: `react:${id}:${store.me}` }), []);
 
   // The twenty moods, wearing my own face, ready before I ask how I am.
@@ -245,11 +281,11 @@ export default function Home() {
                 {helloAt(hour, sun.rise, sun.set)}
               </Ink>
               <Pressable accessibilityRole="button" accessibilityLabel="You and your settings" onPress={() => router.push('/you')} style={s.porthole}>
-                {face ? <Image source={{ uri: face }} style={s.me} /> : null}
+                {me.face ? <Face who={me} size={43} round /> : face ? <Image source={{ uri: face }} style={s.me} /> : null}
               </Pressable>
             </View>
             {them.here ? <Together since={since} light={light} go={begun || opened} room={waterY - width * 0.29 - inset.top - 60} /> : <Soon me={me.name} them={them.name} light={light} />}
-            {km !== undefined ? <Apart text={distanceText(km)} light={light} onPress={() => router.push('/map')} /> : null}
+            {them.here && (km !== undefined || theirs?.spot) ? <Apart text={km !== undefined ? distanceText(km) : `${them.name} is on the map`} light={light} onPress={openMap} /> : null}
           </Animated.View>
         </Animated.View>
 
@@ -259,7 +295,9 @@ export default function Home() {
           <View style={s.stack}>
             {demo ? <Pretend /> : null}
             {them.here ? <Gifts them={them} onSend={send} /> : <Seat />}
+            {them.here ? <Pinned width={width - 44} them={them} /> : null}
             <Feelings me={me} them={them} mine={myFeeling} theirs={theirFeeling} onTell={openMood} onOpenThem={hopThem} />
+            {them.here ? <MapScrap width={width - 44} me={me} them={them} where={where} onOpen={openMap} /> : null}
             <Bottle q={q} them={them} iAnswered={answered(uid)} theyAnswered={answered(them.uid)} onOpen={openBottle} />
             <ComingUp list={coming} onOpen={openDate} onAdd={addDate} />
             <OnThePage width={width - 44} title="From your album" prints={prints} onLove={love} />
@@ -268,6 +306,7 @@ export default function Home() {
         </View>
         <Endpaper width={width} below={DOCK_H + inset.bottom} seed={couple?.id ?? 'solo'} me={me} them={them} since={since} left={left} />
       </Animated.ScrollView>
+      <UnderClock scroll={scroll} from={sceneH - inset.top - 24} />
       {opened ? null : <Opening width={width} height={height} to={sceneH + LIP} ready={painted} time={time} light={light} page={t} onOpen={onBegin} onDone={onOpened} />}
       <FlightLayer onLand={land} />
     </View>
@@ -275,6 +314,7 @@ export default function Home() {
 }
 
 const addDate = () => openDate();
+const openMap = () => router.push('/map');
 
 const s = StyleSheet.create({
   fill: { flex: 1 },

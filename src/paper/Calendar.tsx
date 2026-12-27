@@ -1,12 +1,12 @@
 /** A month on paper. The chosen day is ringed with a red pencil. */
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { Easing, FadeInLeft, FadeInRight, useAnimatedProps, useSharedValue, withTiming } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 
 import type { Day } from '@/data/types';
 import { buzz } from '@/feel';
-import { dayOf, monthName, pad } from '@/lib/dates';
+import { dayOf, monthName, pad, weeksOf } from '@/lib/dates';
 
 import { Ink, usePaper } from './kit';
 
@@ -42,17 +42,15 @@ export const Arrow = ({ to, onPress, label, color }: { to: -1 | 1; onPress: () =
 
 export function Calendar({ value, onChange, from, until }: { value?: Day; onChange: (d: Day) => void; /** Days before this one are gone. */ from?: Day; /** Days after this one have not come yet. */ until?: Day }) {
   const t = usePaper();
+  // A small phone gets a small calendar, but never one a thumb cannot hit.
+  const high = useWindowDimensions().height < 820 ? 39 : 44;
   const today = dayOf();
   const [at, setAt] = useState(() => (value ?? today).slice(0, 7));
   const [way, setWay] = useState<-1 | 1>(1);
   // Tapping the name of the month shows the whole year, to go far back quickly.
   const [far, setFar] = useState(false);
   const [y, m] = at.split('-').map(Number);
-  const cells = useMemo(() => {
-    const lead = (new Date(y, m - 1, 1).getDay() + 6) % 7; // weeks begin on Monday
-    const days = new Date(y, m, 0).getDate();
-    return Array.from({ length: Math.ceil((lead + days) / 7) * 7 }, (_, i) => (i < lead || i >= lead + days ? undefined : `${at}-${pad(i - lead + 1)}`));
-  }, [at, m, y]);
+  const weeks = useMemo(() => weeksOf(at), [at]);
   const off = (d: Day) => (!!from && d < from) || (!!until && d > until);
   const turn = (by: -1 | 1) => {
     setWay(by);
@@ -97,30 +95,35 @@ export function Calendar({ value, onChange, from, until }: { value?: Day; onChan
         </View>
       )}
       {far ? null : (
-      <Animated.View key={at} entering={(way > 0 ? FadeInRight : FadeInLeft).duration(240)} style={s.grid}>
-        {cells.map((d, i) =>
-          d ? (
-            <Pressable
-              key={d}
-              accessibilityRole="button"
-              accessibilityState={{ selected: d === value, disabled: off(d) }}
-              accessibilityLabel={`${Number(d.slice(8))} ${monthName(m - 1)}`}
-              disabled={off(d)}
-              onPress={() => {
-                buzz('light');
-                onChange(d);
-              }}
-              style={[s.cell, s.day]}>
-              {d === value ? <Ring color={t.night ? '#E8687C' : t.cherry} /> : null}
-              <Ink kind="bold" color={off(d) ? t.line : d === value ? (t.night ? '#F6A3AF' : t.cherry) : t.ink}>
-                {Number(d.slice(8))}
-              </Ink>
-              {d === today ? <View style={[s.today, { backgroundColor: t.faint }]} /> : null}
-            </Pressable>
-          ) : (
-            <View key={`x${i}`} style={[s.cell, s.day]} />
-          ),
-        )}
+      <Animated.View key={at} entering={(way > 0 ? FadeInRight : FadeInLeft).duration(240)} style={{ minHeight: high * 5 }}>
+        {/* A week is a row of its own. Seven times a seventh can be a hair more than the whole width, and then Sunday falls into the next line. */}
+        {weeks.map((week, n) => (
+          <View key={n} style={s.week}>
+            {week.map((d, i) =>
+              d ? (
+                <Pressable
+                  key={d}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: d === value, disabled: off(d) }}
+                  accessibilityLabel={`${Number(d.slice(8))} ${monthName(m - 1)}`}
+                  disabled={off(d)}
+                  onPress={() => {
+                    buzz('light');
+                    onChange(d);
+                  }}
+                  style={[s.cell, s.day, { height: high }]}>
+                  {d === value ? <Ring color={t.night ? '#E8687C' : t.cherry} /> : null}
+                  <Ink kind="bold" color={off(d) ? t.line : d === value ? (t.night ? '#F6A3AF' : t.cherry) : t.ink}>
+                    {Number(d.slice(8))}
+                  </Ink>
+                  {d === today ? <View style={[s.today, { backgroundColor: t.faint }]} /> : null}
+                </Pressable>
+              ) : (
+                <View key={`x${i}`} style={s.cell} />
+              ),
+            )}
+          </View>
+        ))}
       </Animated.View>
       )}
     </View>
@@ -135,8 +138,8 @@ const s = StyleSheet.create({
   month: { width: '33.333%', height: 55, alignItems: 'center', justifyContent: 'center' },
   week: { flexDirection: 'row' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', minHeight: 44 * 5 },
-  cell: { width: `${100 / 7}%` },
-  day: { height: 44, alignItems: 'center', justifyContent: 'center' },
+  cell: { flex: 1 },
+  day: { alignItems: 'center', justifyContent: 'center' },
   ring: { position: 'absolute' },
   today: { position: 'absolute', bottom: 7, width: 14, height: 1.6, borderRadius: 1 },
 });

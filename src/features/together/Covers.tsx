@@ -7,6 +7,33 @@ const [R, B, Y, G_, P, C] = ['#C62A44', '#3F78A0', '#F0C258', '#6E9468', '#EFA3A
 export function Cover({ id, size }: { id: GameId | 'touch'; size: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 100 100">
+      {id === 'gelato' ? (
+        <G>
+          <Path d="M33 58H67L53 95Q50 99 47 95Z" fill="#DDA75F" />
+          <Path d="M37 68L55 88M44 60L59 78M56 60L41 78M63 68L45 88" stroke="#B67F3E" strokeWidth={1.8} strokeDasharray="4 2.6" strokeLinecap="round" />
+          {[[50, 51, '#B4C68E'], [47, 34, '#F6E49A'], [53, 17, P]].map(([x, y, c], i) => (
+            <G key={i} transform={`translate(${x} ${y}) scale(0.4)`}>
+              <Path d="M-40 8C-44 -22 -26 -41 0 -41S44 -22 40 8C43 17 33 23 27 15C22 24 11 25 7 16C2 25 -9 25 -13 16C-18 25 -29 23 -32 14C-37 20 -43 15 -40 8Z" fill={String(c)} stroke={String(c)} strokeWidth={5} strokeDasharray="2 3.4" strokeLinecap="round" />
+              <Path d="M-24 -20C-17 -29 -8 -33 3 -33" stroke="#FFFFFF" strokeOpacity={0.6} strokeWidth={5} strokeLinecap="round" fill="none" />
+            </G>
+          ))}
+          <Path d="M72 24V52" stroke="#8A6A52" strokeWidth={2} strokeLinecap="round" />
+          <Path d="M72 24L92 30L72 37Z" fill={R} />
+        </G>
+      ) : null}
+      {id === 'word' ? (
+        <G>
+          {[[0, 0, C], [1, 0, Y], [2, 0, C], [0, 1, C], [1, 1, G_], [2, 1, Y], [0, 2, G_], [1, 2, G_], [2, 2, G_]].map(([x, y, c], i) => (
+            <G key={i} transform={`translate(${14 + Number(x) * 25} ${12 + Number(y) * 26}) rotate(${((i * 5) % 5) - 2} 11 11)`}>
+              <Rect width={22} height={23} rx={2.4} fill={String(c)} />
+              <Rect x={2.4} y={2.4} width={17.2} height={18.2} rx={1.6} fill="none" stroke={c === C ? '#D9C6AC' : '#FFFFFF'} strokeOpacity={0.75} strokeWidth={1.3} strokeDasharray="3 2.2" strokeLinecap="round" />
+            </G>
+          ))}
+          <Path d="M25 82C20 77 18 74 19.4 71C21 68 24 69 25 72C26 69 29 68 30.6 71C32 74 30 77 25 82Z" fill="#FFFBF2" />
+          <Path d="M50 82C45 77 43 74 44.4 71C46 68 49 69 50 72C51 69 54 68 55.6 71C57 74 55 77 50 82Z" fill="#FFFBF2" />
+          <Path d="M75 82C70 77 68 74 69.4 71C71 68 74 69 75 72C76 69 79 68 80.6 71C82 74 80 77 75 82Z" fill="#FFFBF2" />
+        </G>
+      ) : null}
       {id === 'quilt' ? (
         <G>
           {[[0, 0, R], [1, 0, C], [2, 0, B], [0, 1, Y], [1, 1, P], [2, 1, C], [0, 2, C], [1, 2, G_], [2, 2, R]].map(([x, y, c], i) => <Rect key={i} x={14 + Number(x) * 24} y={14 + Number(y) * 24} width={23} height={23} rx={2} fill={String(c)} transform={`rotate(${(i % 3) - 1} 50 50)`} />)}

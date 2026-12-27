@@ -8,12 +8,14 @@
  * There are no follower counts to compare and no ranking. Newest first.
  */
 import {
-  Bytes, collection, deleteDoc, doc, type Firestore, getCountFromServer, getDoc, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, startAfter, Timestamp, updateDoc, where, writeBatch,
+  Bytes, collection, collectionGroup, deleteDoc, doc, type Firestore, getCountFromServer, getDoc, getDocs, limit,
+  onSnapshot, orderBy, query, type QuerySnapshot, serverTimestamp, setDoc, startAfter, Timestamp, updateDoc, where,
+  writeBatch,
 } from 'firebase/firestore';
 
 import { type Files, PIECE } from './blobs';
 import type { KeyValue } from './channel';
-import type { Look } from './look';
+import type { Look, PublicLook } from './look';
 import type { Outgoing } from './outbox';
 import { newId } from './store';
 import type { Day, Uid } from './types';
@@ -23,7 +25,7 @@ export interface Profile {
   handle: string;
   name: string;
   bio: string;
-  looks: Look[];
+  looks: PublicLook[];
   /** Shown only if they chose to. */
   since?: Day;
   /** true: anyone can follow. false: they are asked first. */
@@ -56,7 +58,8 @@ export interface Comment {
   by: Uid;
   c: string;
   who: string;
-  look: Look;
+  /** With their photo, if their window shows it. */
+  look: PublicLook;
   text: string;
   at: number;
 }
@@ -117,9 +120,9 @@ export interface PiazzaIdentity {
   couple: string;
   who: string;
   look: Look;
-  /** "Asha & Dev", and both otters. */
+  /** "Asha & Dev", and both of them as others may see them. */
   name: string;
-  looks: Look[];
+  looks: PublicLook[];
 }
 
 export const HANDLE = /^[a-z0-9][a-z0-9._]{2,19}$/;
@@ -153,7 +156,7 @@ export class Piazza implements PiazzaApi {
   /* ---------------------------------------------------------- profiles */
 
   private toProfile(id: string, v: Record<string, unknown>): Profile {
-    return { couple: id, handle: v.handle as string, name: v.name as string, bio: (v.bio as string) ?? '', looks: (v.looks as Look[]) ?? [], since: v.since as Day | undefined, open: !!v.open, lastPost: v.lastPost ? ms(v.lastPost) : undefined };
+    return { couple: id, handle: v.handle as string, name: v.name as string, bio: (v.bio as string) ?? '', looks: (v.looks as PublicLook[]) ?? [], since: v.since as Day | undefined, open: !!v.open, lastPost: v.lastPost ? ms(v.lastPost) : undefined };
   }
 
   async profile(couple: string, fresh = false): Promise<Profile | undefined> {
@@ -171,11 +174,10 @@ export class Piazza implements PiazzaApi {
 
   async saveProfile(p: Omit<Profile, 'couple' | 'lastPost'>) {
     const { couple } = this.me();
-    const old = await this.profile(couple, true);
     const handle = cleanHandle(p.handle);
     if (!HANDLE.test(handle)) throw new Error('handle');
+    const [old, taken] = await Promise.all([this.profile(couple, true), getDoc(this.d('handles', handle))]);
     if (handle !== old?.handle) {
-      const taken = await getDoc(this.d('handles', handle));
       if (taken.exists() && taken.data().couple !== couple) throw new HandleTaken();
       if (!taken.exists()) await setDoc(this.d('handles', handle), { couple });
     }
@@ -188,11 +190,23 @@ export class Piazza implements PiazzaApi {
   }
 
   /** Take everything public down: posts, comments, follows, name. */
-  async removeProfile() {
-    await this.sweep(this.me().couple);
+  removeProfile() {
+    return this.takeDown(this.me().couple);
   }
 
-  async sweep(couple: string) {
+  /** Our window, if we have one, and what I have said in other people's windows. My partner's words only my partner can take back. */
+  async takeDown(couple?: string) {
+    await this.takeBack();
+    if (couple) await this.sweep(couple);
+  }
+
+  /** My comments, hearts and little notes, wherever I have left them. */
+  private async takeBack() {
+    const { uid } = this.me();
+    for (const what of ['comments', 'loves', 'activity']) await this.drop(await getDocs(query(collectionGroup(this.fs, what), where('by', '==', uid))));
+  }
+
+  private async sweep(couple: string) {
     const p = await this.profile(couple, true);
     if (!p) return;
     const posts = await getDocs(this.c('profiles', couple, 'posts'));
@@ -212,7 +226,10 @@ export class Piazza implements PiazzaApi {
   }
 
   private async empty(...path: string[]) {
-    const snap = await getDocs(this.c(...path));
+    await this.drop(await getDocs(this.c(...path)));
+  }
+
+  private async drop(snap: QuerySnapshot) {
     for (let i = 0; i < snap.docs.length; i += 200) {
       const b = writeBatch(this.fs);
       snap.docs.slice(i, i + 200).forEach((x) => b.delete(x.ref));
@@ -436,22 +453,26 @@ export class Piazza implements PiazzaApi {
   async love(p: Post, on: boolean) {
     const ref = this.d('profiles', p.couple, 'posts', p.id, 'loves', this.me().uid);
     if (!on) return deleteDoc(ref);
-    await setDoc(ref, { c: this.me().couple, at: serverTimestamp() });
+    await setDoc(ref, { by: this.me().uid, c: this.me().couple, at: serverTimestamp() });
     await this.note(p.couple, 'love', p.id);
   }
 
   async comments(p: Post) {
     const snap = await getDocs(query(this.c('profiles', p.couple, 'posts', p.id, 'comments'), orderBy('at'), limit(100)));
-    return snap.docs.map((x) => ({ id: x.id, ...(x.data() as Omit<Comment, 'id' | 'at'>), at: ms(x.data().at) }));
+    const list: Comment[] = snap.docs.map((x) => ({ id: x.id, ...(x.data() as Omit<Comment, 'id' | 'at'>), at: ms(x.data().at) }));
+    // A comment only carries the otter. The photo, if there is one, is asked for once per couple.
+    const faces = new Map<string, string | undefined>();
+    await Promise.all([...new Set(list.map((c) => c.c))].map(async (c) => (await this.profile(c).catch(() => undefined))?.looks.forEach((l) => l.by && faces.set(l.by, l.face))));
+    return list.map((c) => ({ ...c, look: { ...c.look, face: faces.get(c.by) } }));
   }
 
   async comment(p: Post, text: string): Promise<Comment> {
-    const { uid, couple, who, look } = this.me();
+    const { uid, couple, who, look, looks } = this.me();
     const id = newId();
     const v = { by: uid, c: couple, who, look, text: text.trim().slice(0, 300) };
     await setDoc(this.d('profiles', p.couple, 'posts', p.id, 'comments', id), { ...v, at: serverTimestamp() });
     await this.note(p.couple, 'comment', p.id, v.text);
-    return { id, ...v, at: Date.now() };
+    return { id, ...v, look: { ...look, face: looks.find((l) => l.by === uid)?.face }, at: Date.now() };
   }
 
   uncomment(p: Post, id: string) {
@@ -463,7 +484,7 @@ export class Piazza implements PiazzaApi {
   private async note(to: string, k: Activity['k'], post?: string, text?: string) {
     const { uid, couple, name, looks } = this.me();
     if (to === couple) return;
-    await setDoc(this.d('profiles', to, 'activity', newId()), strip({ k, from: couple, by: uid, who: name, looks, post, text: text?.slice(0, 120), at: serverTimestamp() })).catch(() => {});
+    await setDoc(this.d('profiles', to, 'activity', newId()), strip({ k, from: couple, by: uid, who: name, looks: looks.map(({ coat, wear, dye }) => ({ coat, wear, dye })), post, text: text?.slice(0, 120), at: serverTimestamp() })).catch(() => {});
   }
 
   onActivity(f: (list: Activity[]) => void) {

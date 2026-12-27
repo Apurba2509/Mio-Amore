@@ -123,7 +123,7 @@ export const Wishes = memo(function Wishes() {
         </ScrollView>
       ) : (
         <Ink soft style={s.none}>
-          Swim at night. Learn to dance. Sleep in a train. Peg it up, so it does not get lost.
+          Swim at night. Learn to dance. See snow. Peg it up, so it does not get lost.
         </Ink>
       )}
       {done ? (
@@ -137,7 +137,7 @@ export const Wishes = memo(function Wishes() {
 
 const s = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginHorizontal: 22, marginBottom: 4 },
-  row: { paddingHorizontal: 22, paddingTop: 8, paddingBottom: 18, gap: 16, alignItems: 'flex-start' },
+  row: { paddingHorizontal: 22, paddingTop: 8, paddingBottom: 18, gap: 16, alignItems: 'flex-start', minWidth: '100%' },
   line: { position: 'absolute', left: -200, right: -200, top: 20, height: 2 },
   pegged: { paddingTop: 16, transformOrigin: 'top' },
   peg: { position: 'absolute', top: 2, alignSelf: 'center' },

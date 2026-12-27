@@ -1,9 +1,9 @@
-/** The same four frames for iPhones. See Widgets.android.tsx. */
+/** Four frames for iPhones. The note and the game are not hung up there yet. */
 import { Image, Text, VStack } from '@expo/ui/swift-ui';
 import { accessibilityLabel, aspectRatio, containerBackground, foregroundStyle, resizable, widgetURL } from '@expo/ui/swift-ui/modifiers';
 import { createWidget, widgetsDirectory } from 'expo-widgets';
 
-import type { Hung, Shown, WidgetName } from './Widgets';
+import type { Hung, Shown, Wall, WidgetName } from './names';
 
 const Frame = (p: Shown) => {
   'widget';
@@ -20,6 +20,7 @@ const hang = (name: WidgetName): Hung => {
   return { show: (list) => w.updateTimeline(list.map((e) => ({ date: new Date(e.at), props: e.props }))) };
 };
 
-export const WIDGETS: Record<WidgetName, Hung> | undefined = { Days: hang('Days'), Ticket: hang('Ticket'), Stamp: hang('Stamp'), Print: hang('Print') };
+export const WIDGETS: Partial<Record<WidgetName, Hung>> | undefined = { Days: hang('Days'), Ticket: hang('Ticket'), Stamp: hang('Stamp'), Print: hang('Print') };
 /** Android writes it with one slash, which is allowed, but nobody else reads that. */
 export const place: string | undefined = widgetsDirectory?.replace(/^file:\/(?!\/)/, 'file:///');
+export const wall: Wall | undefined = undefined;

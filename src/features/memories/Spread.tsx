@@ -7,7 +7,7 @@ import type { Photo } from '@/data/types';
 import { usePicture } from '@/features/photos';
 import { relativeDay } from '@/lib/dates';
 import { Fibre, Ink, Press, Print, rest, usePaper } from '@/paper/kit';
-import { Portrait } from '@/paper/portrait';
+import { Face } from '@/paper/Face';
 
 import type { Memory } from './months';
 
@@ -36,7 +36,7 @@ export const Spread = memo(function Spread({ m, side, loved, onOpen }: { m: Memo
   const words = (
     <View style={[s.words, n === 1 && (side ? s.toRight : s.toLeft)]}>
       <View style={s.when}>
-        <Portrait cast={{ ...by.look, eyes: 'dot', mouth: 'w', blush: 1 }} size={24} crop="face" />
+        <Face who={by} size={24} />
         <Ink kind="tiny" faint>
           {relativeDay(day)}
           {m.d.place?.name ? `, ${m.d.place.name}` : ''}

@@ -3,141 +3,59 @@
  * our letters, our paper or our otters, but it can show a picture. So each one
  * is painted here, whole, and handed over.
  *
- * Painted without the graphics chip: on an iPhone nothing may touch it while the
- * app is in the background, and that is exactly when most of these are made.
+ * A widget can be made any size. Every picture knows two ways to lie: upright
+ * (2 by 2, 2 by 3, 4 by 4) and wide (4 by 2 and flatter). /lab/out shows them all.
  */
-import { AlegreyaSans_800ExtraBold } from '@expo-google-fonts/alegreya-sans/800ExtraBold';
-import { LaBelleAurore_400Regular } from '@expo-google-fonts/la-belle-aurore/400Regular';
-import { Molle_400Regular_Italic } from '@expo-google-fonts/molle/400Regular_Italic';
-import { YesevaOne_400Regular } from '@expo-google-fonts/yeseva-one/400Regular';
-import { BlurStyle, ClipOp, FilterMode, ImageFormat, MipmapMode, PaintStyle, type SkCanvas, Skia, type SkImage, type SkTypefaceFontProvider, StrokeCap, TextAlign, TileMode } from '@shopify/react-native-skia';
-import { Asset } from 'expo-asset';
+import { ClipOp, FilterMode, ImageFormat, MipmapMode, Skia } from '@shopify/react-native-skia';
 
-import { type CardName, PAPERS } from '@/paper/palette';
-import { paintOtter } from '@/paper/portrait';
-import { type Cast, FeltOtter, OTTER_W } from '@/scene/FeltOtter';
-import { loadPictures } from '@/scene/images';
-import { lightAt } from '@/scene/light';
+import type { Drawing } from '@/data/types';
+import type { CardName } from '@/paper/palette';
+import type { Cast } from '@/scene/FeltOtter';
 
-/* ----------------------------------------------------------- the paint box */
+import type { Moment } from './turns';
+import { CARD, data, fill, fitted, grain, keepsake, loadLetters, otter, paint, picture, sheet, soft, stroke, tape, TONES, wool, words } from './box';
 
-const files = new Map<number, Promise<Awaited<ReturnType<typeof Skia.Data.fromURI>>>>();
-function data(src: number) {
-  let p = files.get(src);
-  if (!p) {
-    p = (async () => {
-      const asset = Asset.fromModule(src);
-      if (!asset.localUri) await asset.downloadAsync();
-      return Skia.Data.fromURI(asset.localUri ?? asset.uri);
-    })();
-    p.catch(() => files.delete(src));
-    files.set(src, p);
-  }
-  return p;
-}
-const picture = async (src: number) => Skia.Image.MakeImageFromEncoded(await data(src));
+/** Wider than this, and things lie next to each other instead of below. Words need more room than pictures. */
+export const isWide = (w: number, h: number, from = 1.42) => w / h > from;
+export const WORDY = 1.72;
+/** The table everything lies on. */
+const TABLE = '#EADBC6';
 
-type Face = 'Yeseva' | 'Sans' | 'Molle' | 'Aurore';
-const FACES: Record<Face, number> = { Yeseva: YesevaOne_400Regular, Sans: AlegreyaSans_800ExtraBold, Molle: Molle_400Regular_Italic, Aurore: LaBelleAurore_400Regular };
-let letters: Promise<SkTypefaceFontProvider> | undefined;
-const loadLetters = () =>
-  (letters ??= (async () => {
-    const all = Skia.TypefaceFontProvider.Make();
-    for (const [name, src] of Object.entries(FACES)) {
-      const face = Skia.Typeface.MakeFreeTypeFaceFromData(await data(src));
-      if (face) all.registerFont(face, name);
-    }
-    return all;
-  })());
-
-interface Say {
-  face: Face;
-  size: number;
-  color: string;
-  w: number;
-  align?: 'left' | 'center' | 'right';
-  lines?: number;
-  /** Line height, as a multiple. */
-  lead?: number;
-}
-type Letters = Awaited<ReturnType<typeof loadLetters>>;
-const ALIGN = { left: TextAlign.Left, center: TextAlign.Center, right: TextAlign.Right };
-/** Lays words out. Paint it where you like; its height is known before. */
-function words(l: Letters, text: string, o: Say) {
-  const p = Skia.ParagraphBuilder.Make({ textAlign: ALIGN[o.align ?? 'left'], maxLines: o.lines ?? 1, ellipsis: '…' }, l)
-    .pushStyle({ color: Skia.Color(o.color), fontFamilies: [o.face], fontSize: o.size, heightMultiplier: o.lead ?? 1.1 })
-    .addText(text)
-    .pop()
-    .build();
-  p.layout(o.w);
-  return p;
-}
-/** The largest size at which it still fits on its lines. */
-function fitted(l: Letters, text: string, o: Say, least: number) {
-  let { size } = o;
-  while (size > least && words(l, text, { ...o, size, lines: 9 }).getHeight() > size * (o.lead ?? 1.1) * (o.lines ?? 1) * 1.12) size -= 2;
-  return words(l, text, { ...o, size });
-}
-
-const fill = (color: string, alpha = 1) => {
-  const p = Skia.Paint();
-  p.setAntiAlias(true);
-  p.setColor(Skia.Color(color));
-  p.setAlphaf(alpha);
-  return p;
-};
-const soft = (color: string, alpha: number, sigma: number) => {
-  const p = fill(color, alpha);
-  p.setMaskFilter(Skia.MaskFilter.MakeBlur(BlurStyle.Normal, sigma, true));
-  return p;
-};
-
-/** The tooth of the paper, over whatever is there. */
-function grain(c: SkCanvas, tooth: SkImage | null, w: number, h: number, strength = 1) {
-  if (!tooth) return;
-  const p = Skia.Paint();
-  p.setAlphaf(strength);
-  p.setShader(tooth.makeShaderOptions(TileMode.Repeat, TileMode.Repeat, FilterMode.Linear, MipmapMode.None, Skia.Matrix().scale(0.75, 0.75)));
-  c.drawRect(Skia.XYWHRect(0, 0, w, h), p);
-}
-
-const CARD = require('#/assets/paper/card.png') as number;
-
-async function paint(w: number, h: number, draw: (c: SkCanvas) => void, format = ImageFormat.JPEG): Promise<Uint8Array | undefined> {
-  const surface = Skia.Surface.Make(Math.round(w), Math.round(h));
-  if (!surface) return undefined;
-  const c = surface.getCanvas();
-  c.clear(Skia.Color('transparent'));
-  draw(c);
-  surface.flush();
-  return surface.makeImageSnapshot().encodeToBytes(format, 90);
-}
-
-/** A felt otter, `size` wide, with its top left corner at x, y. */
-async function otter(cast: Cast, hour?: number) {
-  const get = await loadPictures(FeltOtter.needs(cast));
-  const light = hour === undefined ? undefined : lightAt(hour, { rise: 6.2, set: 17.1 });
-  return (c: SkCanvas, x: number, y: number, size: number, flip = false) => {
-    c.save();
-    c.translate(x + (flip ? size : 0), y);
-    c.scale(((flip ? -1 : 1) * size) / OTTER_W, size / OTTER_W);
-    paintOtter(c, get, cast, light);
-    c.restore();
-  };
-}
-
-/* ------------------------------------------------------------- the pictures */
-
-export type Moment = 'dawn' | 'day' | 'dusk' | 'night';
 const BAYS: Record<Moment, number> = { dawn: require('#/assets/out/bay-dawn.jpg'), day: require('#/assets/out/bay-day.jpg'), dusk: require('#/assets/out/bay-dusk.jpg'), night: require('#/assets/out/bay-night.jpg') };
 const HOURS: Record<Moment, number> = { dawn: 6.5, day: 11, dusk: 17.2, night: 22 };
-export const momentOf = (hour: number, { rise, set }: { rise: number; set: number }): Moment => (hour < rise - 0.6 || hour > set + 0.9 ? 'night' : hour < rise + 1.4 ? 'dawn' : hour > set - 1.4 ? 'dusk' : 'day');
 
 /** How long you two have been swimming next to each other. */
 export async function paintDays({ days, me, them, moment, w, h }: { days: number; me: Cast; /** Undefined while the place next to you is empty. */ them?: Cast; moment: Moment; w: number; h: number }) {
   const [l, bay, left, right] = [await loadLetters(), await picture(BAYS[moment]), await otter(me, HOURS[moment]), them && (await otter(them, HOURS[moment]))];
   const bright = moment === 'dawn' || moment === 'day';
   const ink = bright ? '#2F1B1B' : '#FFF3DF';
+  if (isWide(w, h)) {
+    const tooth = await picture(CARD);
+    return paint(w, h, (c) => {
+      // Of the bay, what is low: the houses, the quay, the water.
+      const s = w / 856;
+      if (bay) c.drawImageRectOptions(bay, Skia.XYWHRect(0, Math.max(0, 856 * 0.975 - h / s), 856, h / s), Skia.XYWHRect(0, 0, w, h), FilterMode.Linear, MipmapMode.None);
+      const size = Math.min(h * 0.7, w * 0.27);
+      const y = h - size * 0.74;
+      const at = right ? [w * 0.6, w * 0.6 + size * 0.95] : [w * 0.72];
+      for (const x of at) c.drawOval(Skia.XYWHRect(x - size * 0.4, h - size * 0.13, size * 0.8, size * 0.2), soft('#06222A', 0.4, size * 0.05));
+      if (right) right(c, at[1] - size / 2, y, size);
+      left(c, at[0] - size / 2, y, size);
+      // The number on a label, because houses are no ground for writing.
+      const [lw, lh] = [w * 0.38, h * 0.7];
+      c.save();
+      c.rotate(-2, w * 0.05 + lw / 2, h / 2);
+      sheet(c, tooth, w * 0.05, (h - lh) / 2, lw, lh, '#FFFAF0', h);
+      tape(c, w * 0.05 + lw / 2, (h - lh) / 2, h, -2);
+      const text = !right ? 'Buongiorno' : days ? days.toLocaleString('en') : 'Day one';
+      const big = right ? Math.min(lh * 0.52, (lw * 1.5) / Math.max(3, text.length)) : lw * 0.19;
+      const under = !right ? 'the seat is free' : days > 1 ? 'days together' : days ? 'day together' : 'of everything';
+      const mid = h / 2 - (big + lh * 0.2) / 2;
+      fitted(l, text, { face: right ? 'Yeseva' : 'Molle', size: big, w: lw * (right ? 1 : 0.86), align: 'center', color: '#2F1B1B', lead: 1 }, 8).paint(c, w * 0.05 + (right ? 0 : lw * 0.07), mid);
+      fitted(l, under, { face: 'Molle', size: lh * 0.165, w: lw * 0.84, align: 'center', color: '#B0223C', lead: 1 }, 8).paint(c, w * 0.05 + lw * 0.08, mid + big * 1.02);
+      c.restore();
+    });
+  }
   return paint(w, h, (c) => {
     // The bay fills the page, a little higher on a tall one.
     const s = Math.max(w, h) / 856;
@@ -162,7 +80,6 @@ export async function paintDays({ days, me, them, moment, w, h }: { days: number
   });
 }
 
-const TONES = PAPERS.day;
 /** Runs along the edge and bites out half circles, as a stamp has them. */
 function perforated(x: number, y: number, w: number, h: number, r: number) {
   const path = Skia.PathBuilder.Make().addRect(Skia.XYWHRect(x, y, w, h)).build();
@@ -182,6 +99,27 @@ function perforated(x: number, y: number, w: number, h: number, r: number) {
 export async function paintTicket({ big, unit, title, when, tone, pair, w, h }: { big: string; unit: string; title: string; when: string; tone: CardName; pair: Cast[]; w: number; h: number }) {
   const [l, tooth, ...faces] = [await loadLetters(), await picture(CARD), ...(await Promise.all(pair.map((p) => otter(p))))];
   const t = TONES[tone];
+  if (!isWide(w, h)) {
+    return paint(w, h, (c) => {
+      c.drawRect(Skia.XYWHRect(0, 0, w, h), fill(t.bg));
+      const k = Math.min(w, h);
+      const cut = h * 0.47;
+      c.drawRect(Skia.XYWHRect(0, 0, w, cut), fill(t.line, 0.42));
+      const size = k * 0.38;
+      faces[1]?.(c, w - size * 0.98, h - size * 0.6, size);
+      grain(c, tooth, w, h, 0.9);
+      c.drawRRect(Skia.RRectXY(Skia.XYWHRect(k * 0.035, k * 0.035, w - k * 0.07, h - k * 0.07), k * 0.04, k * 0.04), stroke(t.ink, k * 0.0045, 0.36));
+      c.drawLine(k * 0.08, cut, w - k * 0.06, cut, stroke(t.ink, k * 0.013, 0.42, [0.1, k * 0.04]));
+      const size1 = Math.min(cut * 0.6, (w * 1.4) / Math.max(2, big.length));
+      const y = (cut - size1 * 1.32) / 2;
+      words(l, big, { face: 'Yeseva', size: size1, w, align: 'center', color: t.ink, lead: 1 }).paint(c, 0, y);
+      words(l, unit, { face: 'Sans', size: k * 0.075, w, align: 'center', color: t.ink }).paint(c, 0, y + size1 * 1.05);
+      const x = k * 0.09;
+      const head = fitted(l, title, { face: 'Yeseva', size: k * 0.115, w: w - x * 2, color: t.ink, lines: h / w > 0.95 ? 3 : 2, lead: 1.12 }, k * 0.075);
+      head.paint(c, x, cut + k * 0.045);
+      fitted(l, when, { face: 'Sans', size: k * 0.066, w: w - x * 2 - (faces.length > 1 ? size * 0.72 : 0), color: t.ink, lines: 2 }, k * 0.05).paint(c, x, cut + k * 0.065 + head.getHeight());
+    });
+  }
   return paint(w, h, (c) => {
     c.drawRect(Skia.XYWHRect(0, 0, w, h), fill(t.bg));
     const cut = w * 0.335;
@@ -193,42 +131,35 @@ export async function paintTicket({ big, unit, title, when, tone, pair, w, h }: 
     faces[0]?.(c, w - size * 1.56, h - size * 0.56, size);
     grain(c, tooth, w, h, 0.9);
     // Fine lines round the edge, and the perforation.
-    const line = fill(t.ink, 0.36);
-    line.setStyle(PaintStyle.Stroke);
-    line.setStrokeWidth(h * 0.006);
-    c.drawRRect(Skia.RRectXY(Skia.XYWHRect(h * 0.05, h * 0.05, w - h * 0.1, h - h * 0.1), h * 0.05, h * 0.05), line);
-    const dots = fill(t.ink, 0.42);
-    dots.setStyle(PaintStyle.Stroke);
-    dots.setStrokeWidth(h * 0.018);
-    dots.setStrokeCap(StrokeCap.Round);
-    dots.setPathEffect(Skia.PathEffect.MakeDash([0.1, h * 0.055], 0));
-    c.drawLine(cut, h * 0.1, cut, h * 0.92, dots);
+    c.drawRRect(Skia.RRectXY(Skia.XYWHRect(h * 0.05, h * 0.05, w - h * 0.1, h - h * 0.1), h * 0.05, h * 0.05), stroke(t.ink, h * 0.006, 0.36));
+    c.drawLine(cut, h * 0.1, cut, h * 0.92, stroke(t.ink, h * 0.018, 0.42, [0.1, h * 0.055]));
 
     const size1 = Math.min(h * 0.44, (cut * 1.5) / Math.max(2, big.length));
     words(l, big, { face: 'Yeseva', size: size1, w: cut, align: 'center', color: t.ink, lead: 1 }).paint(c, 0, h * 0.44 - size1 * 0.62);
-    words(l, unit, { face: 'Sans', size: h * 0.082, w: cut, align: 'center', color: t.ink }).paint(c, 0, h * 0.44 + size1 * 0.46);
+    fitted(l, unit, { face: 'Sans', size: h * 0.082, w: cut * 0.86, align: 'center', color: t.ink }, h * 0.05).paint(c, cut * 0.07, h * 0.44 + size1 * 0.46);
     const x = cut + h * 0.13;
     const room = w - x - h * 0.13;
-    const head = fitted(l, title, { face: 'Yeseva', size: h * 0.17, w: room, color: t.ink, lines: 2, lead: 1.14 }, h * 0.11);
+    const head = fitted(l, title, { face: 'Yeseva', size: h * 0.17, w: room, color: t.ink, lines: title.length > 26 ? 3 : 2, lead: 1.12 }, h * 0.1);
     head.paint(c, x, h * 0.13);
     fitted(l, when, { face: 'Sans', size: h * 0.088, w: room * 0.86, color: t.ink }, h * 0.062).paint(c, x, h * 0.165 + head.getHeight());
   });
 }
 
-/** How they are, on a stamp, with their words under it in their own hand. */
-export async function paintStamp({ cast, tone, title, note, w, h }: { cast: Cast; tone: CardName; title: string; note?: string; w: number; h: number }) {
-  const [l, tooth, face] = [await loadLetters(), await picture(CARD), await otter(cast)];
+/** How they are, on a stamp, with their words next to it in their own hand. `heart`: a place to send a kiss back. */
+export async function paintStamp({ cast, tone, title, note, heart, w, h }: { cast: Cast; tone: CardName; title: string; note?: string; heart?: boolean; w: number; h: number }) {
+  const [l, tooth, face, love] = [await loadLetters(), await picture(CARD), await otter(cast), heart ? await keepsake('heart') : undefined];
   // A cream stamp on cream paper would not be seen.
   const t = tone === 'cream' ? { bg: '#EFD9B8' } : TONES[tone];
+  const wide = isWide(w, h, WORDY);
   return paint(w, h, (c) => {
-    c.drawRect(Skia.XYWHRect(0, 0, w, h), fill('#EADBC6'));
+    c.drawRect(Skia.XYWHRect(0, 0, w, h), fill(TABLE));
     grain(c, tooth, w, h, 1);
     const k = Math.min(w, h);
-    const sh = h * (note ? 0.56 : 0.66);
-    const sw = sh * 0.9;
-    const [x, y] = [(w - sw) / 2, h * 0.075];
+    const sh = wide ? h * 0.8 : h * (note ? 0.56 : heart ? 0.6 : 0.66);
+    const sw = Math.min(sh * 0.9, w * 0.8);
+    const [x, y] = wide ? [h * 0.12, h * 0.1] : [(w - sw) / 2, h * 0.075];
     c.save();
-    c.rotate(-2.6, w / 2, y + sh / 2);
+    c.rotate(-2.6, x + sw / 2, y + sh / 2);
     const { path, holes } = perforated(x, y, sw, sh, k * 0.0145);
     c.save();
     c.clipPath(holes, ClipOp.Difference, true);
@@ -243,52 +174,111 @@ export async function paintStamp({ cast, tone, title, note, w, h }: { cast: Cast
     face(c, x + (sw - size) / 2, y + sh - size * 0.86, size);
     c.restore();
     c.restore();
-    const head = fitted(l, title, { face: 'Yeseva', size: k * 0.105, w: w * 0.9, align: 'center', color: TONES.ink }, k * 0.07);
-    const top = y + sh + k * 0.045;
-    head.paint(c, w * 0.05, top);
-    if (note) fitted(l, note, { face: 'Aurore', size: k * 0.092, w: w * 0.84, align: 'center', color: TONES.soft, lines: 2, lead: 1.12 }, k * 0.075).paint(c, w * 0.08, top + head.getHeight() * 1.02);
+    if (wide) {
+      const [tx, tw] = [x + sw + h * 0.12, w - (x + sw) - h * 0.24];
+      const head = fitted(l, title, { face: 'Yeseva', size: h * 0.17, w: tw, color: TONES.ink, lines: 2, lead: 1.12 }, h * 0.1);
+      const said = note ? fitted(l, note, { face: 'Aurore', size: h * 0.145, w: tw * (heart ? 0.9 : 1), color: TONES.soft, lines: 2, lead: 1.14 }, h * 0.1) : undefined;
+      const top = (h - head.getHeight() - (said ? said.getHeight() + h * 0.03 : 0)) / 2;
+      head.paint(c, tx, top);
+      said?.paint(c, tx, top + head.getHeight() + h * 0.03);
+    } else {
+      const head = fitted(l, title, { face: 'Yeseva', size: k * 0.105, w: w * (love ? 0.8 : 0.9), align: 'center', color: TONES.ink }, k * 0.065);
+      const top = y + sh + k * 0.045;
+      head.paint(c, w * (love ? 0.1 : 0.05), top);
+      if (note) fitted(l, note, { face: 'Aurore', size: k * 0.092, w: w * (love ? 0.7 : 0.84), align: 'center', color: TONES.soft, lines: 2, lead: 1.12 }, k * 0.07).paint(c, w * (love ? 0.15 : 0.08), top + head.getHeight() * 1.02);
+    }
+    love?.(c, w - k * 0.115, h - k * 0.11, k * 0.17);
   });
 }
 
-/** A print from the album, taped to the page. */
-export async function paintPrint({ photo, caption, w, h }: { photo: Uint8Array | number; caption?: string; w: number; h: number }) {
+type Shot = { photo: Uint8Array | number; caption?: string };
+/**
+ * Prints from the album, the newest first. Upright they lie in a little pile, wide next to each
+ * other as if somebody had just laid them down.
+ */
+export async function paintPrints({ shots, w, h }: { shots: Shot[]; w: number; h: number }) {
   const [l, tooth] = [await loadLetters(), await picture(CARD)];
-  const image = Skia.Image.MakeImageFromEncoded(typeof photo === 'number' ? await data(photo) : Skia.Data.fromBytes(photo));
-  if (!image) return undefined;
+  const all = (await Promise.all(shots.slice(0, 3).map(async (s) => ({ caption: s.caption, image: Skia.Image.MakeImageFromEncoded(s.photo instanceof Uint8Array ? Skia.Data.fromBytes(s.photo) : await data(s.photo)) })))).filter((s) => s.image);
+  if (!all.length) return undefined;
+  const wide = isWide(w, h);
   return paint(w, h, (c) => {
-    c.drawRect(Skia.XYWHRect(0, 0, w, h), fill('#EADBC6'));
+    c.drawRect(Skia.XYWHRect(0, 0, w, h), fill(TABLE));
     grain(c, tooth, w, h, 1);
     const k = Math.min(w, h);
-    const pw = k * 0.82;
-    const ph = k * 0.8;
-    const [x, y] = [(w - pw) / 2, (h - ph) / 2 + k * 0.012];
-    const m = k * 0.042;
-    const foot = k * (caption ? 0.135 : 0.06);
+    const lay = (n: number, cx: number, cy: number, pw: number, ph: number, tilt: number, taped: boolean) => {
+      const { image, caption } = all[n];
+      const [x, y] = [cx - pw / 2, cy - ph / 2];
+      const m = Math.min(pw, ph) * 0.052;
+      const foot = Math.min(pw, ph) * (caption && taped ? 0.165 : 0.075);
+      c.save();
+      c.rotate(tilt, cx, cy);
+      c.drawRect(Skia.XYWHRect(x, y, pw, ph), soft('#4A2418', 0.42, k * 0.016));
+      c.drawRect(Skia.XYWHRect(x, y, pw, ph), fill('#FFFDF7'));
+      const box = Skia.XYWHRect(x + m, y + m, pw - m * 2, ph - m - foot);
+      // Cut to fit, never squeezed.
+      const s = Math.max(box.width / image!.width(), box.height / image!.height());
+      const [cw, ch] = [box.width / s, box.height / s];
+      c.drawImageRectOptions(image!, Skia.XYWHRect((image!.width() - cw) / 2, (image!.height() - ch) * 0.42, cw, ch), box, FilterMode.Linear, MipmapMode.Linear);
+      if (caption && taped) fitted(l, caption, { face: 'Aurore', size: foot * 0.64, w: pw * 0.88, align: 'center', color: '#3A2422' }, foot * 0.45).paint(c, x + pw * 0.06, y + ph - foot * 0.94);
+      if (taped) tape(c, cx, y - k * 0.008, k);
+      c.restore();
+    };
+    if (!wide) {
+      // What lies underneath only looks out at the corners.
+      const [pw, ph] = [w * 0.8, h * 0.8];
+      if (all[2]) lay(2, w * 0.485, h * 0.515, pw, ph, 5.5, false);
+      if (all[1]) lay(1, w * 0.515, h * 0.505, pw, ph, -6.5, false);
+      lay(0, w / 2, h * 0.515, pw * 1.02, ph * 1.02, all[1] ? 1.4 : -2.2, true);
+    } else if (all.length === 1) lay(0, w / 2, h * 0.52, Math.min(w * 0.8, h * 1.3), h * 0.82, -1.6, true);
+    else {
+      const n = all.length;
+      const pw = Math.min(h * 0.86, (w * 0.98) / n);
+      const tilt = [-3.4, 2.2, -1.4];
+      for (let i = n - 1; i >= 0; i--) lay(i, w / 2 + (i - (n - 1) / 2) * ((w - pw) / Math.max(1, n - 0.72)), h * (0.52 + (i % 2) * 0.018), pw, h * 0.8, tilt[i], true);
+    }
+  });
+}
+
+/**
+ * What your person wrote or drew for your home screen. Without a note, an empty sheet that says so.
+ */
+export async function paintNote({ from, ink, text, tone, cast, w, h }: { from: string; ink?: Drawing; text?: string; tone: CardName; cast: Cast; w: number; h: number }) {
+  const [l, tooth, face, love] = [await loadLetters(), await picture(CARD), await otter(cast), ink || text ? await keepsake('heart') : undefined];
+  const t = TONES[tone];
+  return paint(w, h, (c) => {
+    c.drawRect(Skia.XYWHRect(0, 0, w, h), fill(t.bg));
+    grain(c, tooth, w, h, 1);
+    const k = Math.min(w, h);
+    const [sw, sh] = [w - k * 0.15, h - k * 0.17];
+    const [x, y] = [(w - sw) / 2, (h - sh) / 2 + k * 0.015];
+    // They look over the edge of what they wrote.
+    const size = k * 0.3;
     c.save();
-    c.rotate(-2.2, w / 2, h / 2);
-    c.drawRect(Skia.XYWHRect(x, y, pw, ph), soft('#4A2418', 0.42, k * 0.016));
-    c.drawRect(Skia.XYWHRect(x, y, pw, ph), fill('#FFFDF7'));
-    const box = Skia.XYWHRect(x + m, y + m, pw - m * 2, ph - m - foot);
-    // Cut to fit, never squeezed.
-    const s = Math.max(box.width / image.width(), box.height / image.height());
-    const [cw, ch] = [box.width / s, box.height / s];
-    c.drawImageRectOptions(image, Skia.XYWHRect((image.width() - cw) / 2, (image.height() - ch) / 2, cw, ch), box, FilterMode.Linear, MipmapMode.Linear);
-    if (caption) fitted(l, caption, { face: 'Aurore', size: k * 0.084, w: pw * 0.88, align: 'center', color: '#3A2422' }, k * 0.06).paint(c, x + pw * 0.06, y + ph - foot * 0.92);
-    // A strip of tape, see-through, a little torn at both ends.
-    c.save();
-    c.translate(w / 2, y - k * 0.012);
-    c.rotate(-3, 0, 0);
-    const tape = Skia.PathBuilder.Make();
-    const [tw, th] = [k * 0.27, k * 0.075];
-    tape.moveTo(-tw / 2, -th / 2);
-    tape.lineTo(tw / 2, -th / 2);
-    for (let i = 1; i <= 6; i++) tape.lineTo(tw / 2 + (i % 2 ? k * 0.008 : 0), -th / 2 + (th * i) / 6);
-    tape.lineTo(-tw / 2, th / 2);
-    for (let i = 5; i >= 0; i--) tape.lineTo(-tw / 2 - (i % 2 ? k * 0.008 : 0), -th / 2 + (th * i) / 6);
-    tape.close();
-    c.drawPath(tape.build(), fill('#E4BE63', 0.72));
+    c.rotate(-1.2, w / 2, h / 2);
+    sheet(c, tooth, x, y, sw, sh, '#FFFAF0', k);
+    tape(c, w * 0.5, y, k, -2.4);
+    const foot = k * 0.15;
+    const box = { x: x + k * 0.055, y: y + k * 0.065, w: sw - k * 0.11, h: sh - k * 0.1 - foot };
+    const write = (s: string, at: typeof box, size0: number, color: string) => {
+      const lines = Math.max(2, Math.floor(at.h / (size0 * 0.95)));
+      const p = fitted(l, s, { face: 'Aurore', size: size0, w: at.w, align: 'center', color, lines, lead: 1.14 }, k * 0.065);
+      p.paint(c, at.x, at.y + Math.max(0, (at.h - p.getHeight()) / 2));
+    };
+    if (ink && text) {
+      const wide = isWide(w, h);
+      if (wide) {
+        wool(c, ink, box.x, box.y, box.w * 0.46, box.h);
+        write(text, { ...box, x: box.x + box.w * 0.5, w: box.w * 0.5 }, k * 0.135, '#3A2422');
+      } else {
+        wool(c, ink, box.x, box.y, box.w, box.h * 0.64);
+        write(text, { ...box, y: box.y + box.h * 0.66, h: box.h * 0.36 }, k * 0.1, '#3A2422');
+      }
+    } else if (ink) wool(c, ink, box.x, box.y, box.w, box.h);
+    else write(text ?? `${from} can leave you a note here`, box, k * (text ? (text.length < 40 ? 0.15 : 0.12) : 0.115), text ? '#3A2422' : '#A98D7C');
+    if (ink || text) words(l, from, { face: 'Aurore', size: k * 0.092, w: sw * 0.6, align: 'right', color: '#B0223C', lead: 1.1 }).paint(c, x + sw * 0.4 - (love ? k * 0.18 : k * 0.05), y + sh - foot * 0.86);
     c.restore();
-    c.restore();
+    face(c, x - size * 0.02, h - size * 0.62, size);
+    love?.(c, w - k * 0.135, h - k * 0.13, k * 0.16);
   });
 }
 
@@ -302,5 +292,20 @@ export async function paintFace(cast: Cast, size: number, tone?: CardName) {
     }
     const s = size * (tone ? 1.12 : 1.16);
     face(c, (size - s) / 2, size - s * 0.9, s);
+  }, ImageFormat.PNG);
+}
+
+/** The photo they chose, round, with a thin edge of paper: who wrote to you. `photo` is a data address. */
+export async function paintPhoto(photo: string, size: number) {
+  const image = Skia.Image.MakeImageFromEncoded(Skia.Data.fromBase64(photo.slice(photo.indexOf(',') + 1)));
+  if (!image) return undefined;
+  return paint(size, size, (c) => {
+    const edge = size * 0.03;
+    c.drawCircle(size / 2, size / 2, size / 2, fill('#FFFAF0'));
+    c.clipPath(Skia.PathBuilder.Make().addCircle(size / 2, size / 2, size / 2 - edge).build(), ClipOp.Intersect, true);
+    const k = Math.max(size / image.width(), size / image.height());
+    const [w, h] = [image.width() * k, image.height() * k];
+    // What is too tall goes at the bottom, never at the eyes.
+    c.drawImageRectOptions(image, Skia.XYWHRect(0, 0, image.width(), image.height()), Skia.XYWHRect((size - w) / 2, (size - h) * 0.26, w, h), FilterMode.Linear, MipmapMode.Linear);
   }, ImageFormat.PNG);
 }

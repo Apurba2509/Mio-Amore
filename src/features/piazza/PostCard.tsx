@@ -31,8 +31,9 @@ export function Picture({ couple, m, width, tilt, caption }: { couple: string; m
 
 function Moving({ couple, m, cover, width, playing }: { couple: string; m: Media; cover?: Media; width: number; playing: boolean }) {
   const uri = useMedia(couple, m);
+  const first = useMedia(couple, cover);
   if (uri === undefined) return cover ? <Picture couple={couple} m={cover} width={width} tilt={0} /> : <View style={{ width, height: width / shape(m) }} />;
-  return <Film uri={uri} width={width} ratio={shape(m)} playing={playing} />;
+  return <Film uri={uri} poster={first ?? cover?.tiny} width={width} ratio={shape(m)} playing={playing} />;
 }
 
 export const PostCard = memo(function PostCard({ post, profile, front, onGone }: { post: Shown; profile?: Profile; /** In the middle of the screen: films may play. */ front: boolean; onGone: (id: string) => void }) {
@@ -72,7 +73,7 @@ export const PostCard = memo(function PostCard({ post, profile, front, onGone }:
     <View style={s.card}>
       <View style={s.head}>
         <Pressable accessibilityRole="button" accessibilityLabel={`${profile?.name ?? 'A couple'}, ${ago(post.at)}`} onPress={goTo} onPressIn={() => buzz('tick')} style={s.who}>
-          {profile ? <Two profile={profile} /> : null}
+          {profile ? <Two key={profile.couple} profile={profile} /> : null}
           <View style={s.fill}>
             <Ink kind="h3" numberOfLines={1}>
               {ours ? 'You two' : profile?.name ?? ''}

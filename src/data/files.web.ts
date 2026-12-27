@@ -29,6 +29,11 @@ export const files: Files = {
     urls.delete(id);
     await run('readwrite', (s) => s.delete(id));
   },
+  clear: async () => {
+    urls.forEach((u) => URL.revokeObjectURL(u));
+    urls.clear();
+    await run('readwrite', (s) => s.clear());
+  },
   uri: async (id) => {
     let u = urls.get(id);
     if (!u) {

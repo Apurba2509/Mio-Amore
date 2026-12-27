@@ -8,7 +8,8 @@ import type { StyleSpecification } from '@maplibre/maplibre-gl-style-spec';
 export const SOURCE = 'https://tiles.openfreemap.org/planet';
 export const CREDIT = 'OpenFreeMap © OpenMapTiles. Data from OpenStreetMap';
 
-const INK = {
+/** The colours of a map on cotton paper, by day and by night. */
+export const INK = {
   day: { paper: '#F4E9DA', land: '#EFE2CF', wood: '#CFD8B4', park: '#D6DDBC', water: '#A9CAD3', wave: '#8FB4C1', house: '#EAD5BF', wall: '#DDBFA4', street: '#FFFBF2', edge: '#E0C9AE', main: '#F6DFA6', mainEdge: '#D9B565', big: '#EFB79C', bigEdge: '#C98464', path: '#C79C76', rail: '#B5808A', border: '#C9A9A0', text: '#5B3B36', soft: '#94766B', halo: '#F7EEE2', sea: '#2E6377' },
   night: { paper: '#241A1B', land: '#2A1F20', wood: '#2C3527', park: '#2F3929', water: '#1D3A46', wave: '#2C5262', house: '#33272A', wall: '#453438', street: '#4A3A3B', edge: '#2A1F20', main: '#6B5128', mainEdge: '#33261A', big: '#7C4638', bigEdge: '#38211D', path: '#6E5547', rail: '#7B4B57', border: '#6A5050', text: '#F0DDC6', soft: '#BBA08C', halo: '#211718', sea: '#9CC6D4' },
 };

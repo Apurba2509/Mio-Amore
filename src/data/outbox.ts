@@ -20,6 +20,17 @@ export interface Outgoing {
   text: string;
   at: number;
   by: Uid;
+  /**
+   * Still as they came from the phone, one for each of `media`: too large to travel. They are
+   * made small on the way out, so nobody waits for it before the post is in the feed.
+   */
+  raw?: Raw[];
+}
+export interface Raw {
+  uri: string;
+  w: number;
+  h: number;
+  ms?: number;
 }
 
 export class Outbox {
@@ -64,6 +75,8 @@ export class Outbox {
     else this.kv.remove(key);
     this.tell();
   }
+  /** Makes what is raw small enough, and puts it under the names in `media`. Set from outside, because it needs the phone. */
+  prepare?: (p: Outgoing) => Promise<Media[]>;
   /** 0..1, for a quiet line of thread under the post. */
   part = (id: string) => this.parts.get(id) ?? 0;
 
@@ -88,6 +101,18 @@ export class Outbox {
     const whose = this.whose();
     try {
       for (let p = this.list()[0]; p; p = this.list()[0]) {
+        if (p.raw) {
+          if (!this.prepare) return;
+          const { id } = p;
+          const media = await this.prepare(p).catch(() => undefined);
+          if (this.whose() !== whose) return;
+          if (media) this.keep(this.list().map((x) => (x.id === id ? { ...x, media, raw: undefined } : x)));
+          else if (this.list().some((x) => x.id === id)) {
+            this.drop(id);
+            this.lost.forEach((f) => f());
+          }
+          continue;
+        }
         await api.place(p, this.kv, (n) => {
           this.parts.set(p.id, n);
           this.tell();
@@ -108,6 +133,14 @@ export class Outbox {
     }
   }
 
+  private lost = new Set<() => void>();
+  /** Something could not be opened, and is gone from the list. No signal is not a reason for that. */
+  onLost(f: () => void) {
+    this.lost.add(f);
+    return () => {
+      this.lost.delete(f);
+    };
+  }
   private done = new Set<(p: Outgoing) => void>();
   /** A post has arrived. */
   onDone(f: (p: Outgoing) => void) {

@@ -1,15 +1,17 @@
 /** Twenty-five patches and one thread each. */
-import { memo, useEffect, useMemo } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { GestureDetector, useTapGesture } from 'react-native-gesture-handler';
-import Animated, { useAnimatedProps, useSharedValue, withTiming } from 'react-native-reanimated';
+import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
+import Animated, { useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, G, Path, Rect } from 'react-native-svg';
 import { scheduleOnRN } from 'react-native-worklets';
 
-import { feel } from '@/feel';
+import { buzz, play as sound } from '@/feel';
 import { Fibre, rest, usePaper } from '@/paper/kit';
+import { SPRING } from '@/theme';
 
-import { LYING, QUILT, Quilt } from '../rules';
+import { edgesOf, LYING, QUILT, Quilt } from '../rules';
+import { HEART } from '../shapes';
 
 const Line = Animated.createAnimatedComponent(Path);
 /** A thread goes in and out of the cloth, it does not appear. */
@@ -23,7 +25,32 @@ function Sewn({ x0, y0, x1, y1, color, fresh }: { x0: number; y0: number; x1: nu
   return <Line animatedProps={a} stroke={color} strokeWidth={5} strokeLinecap="round" strokeDasharray={`${len / 6} ${len / 9}`} fill="none" />;
 }
 
-export const QuiltBoard = memo(function QuiltBoard({ q, width, colours, mine, onPlay }: { q: Quilt; width: number; colours: Record<string, string>; mine: boolean; onPlay: (edge: number) => void }) {
+/** Once the last thread is through, the patch lies down between the four. */
+const Patch = memo(function Patch({ i, x, y, size, color, fresh }: { i: number; x: number; y: number; size: number; color: string; fresh: boolean }) {
+  const p = useSharedValue(fresh ? 0 : 1);
+  useEffect(() => {
+    if (!fresh) return;
+    p.set(withDelay(320, withSpring(1, SPRING.bouncy)));
+    const f = setTimeout(() => {
+      buzz('success');
+      sound('scoop', 0.4);
+    }, 330);
+    return () => clearTimeout(f);
+  }, [fresh, p]);
+  const a = useAnimatedStyle(() => ({ opacity: Math.min(1, p.get() * 2.4), transform: [{ scale: 0.45 + 0.55 * p.get() }, { rotate: `${(1 - p.get()) * (i % 2 ? 16 : -16)}deg` }] }));
+  return (
+    <Animated.View style={[{ position: 'absolute', left: x, top: y, width: size, height: size }, a]}>
+      <Svg width={size} height={size}>
+        <Rect width={size} height={size} rx={3} fill={color} fillOpacity={0.86} />
+        {/* The weave of the cloth, turned with every patch. */}
+        <Path d={[0.2, 0.4, 0.6, 0.8].map((u) => (i % 2 ? `M4 ${u * size}H${size - 4}` : `M${u * size} 4V${size - 4}`)).join('')} stroke="#FFFFFF" strokeOpacity={0.3} strokeWidth={2} strokeDasharray="5 4" />
+        <Path d={HEART} fill="#FFFFFF" fillOpacity={0.85} transform={`translate(${size / 2} ${size / 2}) scale(${(size + 10) / 62})`} />
+      </Svg>
+    </Animated.View>
+  );
+});
+
+export const QuiltBoard = memo(function QuiltBoard({ q, width, colours, me, mine, onPlay }: { q: Quilt; width: number; colours: Record<string, string>; /** The colour of my own thread. */ me: string; mine: boolean; onPlay: (edge: number) => void }) {
   const t = usePaper();
   const pad = 20;
   const c = (width - pad * 2) / QUILT;
@@ -36,8 +63,9 @@ export const QuiltBoard = memo(function QuiltBoard({ q, width, colours, mine, on
     const [x, y] = [k % (QUILT + 1), Math.floor(k / (QUILT + 1))];
     return [pad + x * c, pad + y * c, pad + x * c, pad + (y + 1) * c];
   }, [c]);
-  const tap = (x: number, y: number) => {
-    let best = { e: -1, d: c * 0.42 };
+  /** The thread closest to the finger that is still free. */
+  const near = (x: number, y: number) => {
+    let best = { e: -1, d: c * 0.62 };
     for (let i = 0; i < LYING * 2; i++) {
       if (q.sewn.has(i)) continue;
       const [x0, y0, x1, y1] = at(i);
@@ -45,15 +73,40 @@ export const QuiltBoard = memo(function QuiltBoard({ q, width, colours, mine, on
       const d = Math.hypot(x - x0 - (x1 - x0) * u, y - y0 - (y1 - y0) * u);
       if (d < best.d) best = { e: i, d };
     }
-    if (best.e < 0) return;
-    if (!mine) return feel.tick();
-    onPlay(best.e);
+    return best.e;
   };
-  const touch = useTapGesture({
-    maxDuration: 600,
-    onDeactivate: (e) => {
+  // Under a finger one sees little. So the thread is shown first, one can slide to another, and it is sewn when the finger lifts.
+  const [aim, setAim] = useState(-1);
+  const last = useRef(-1);
+  const look = (x: number, y: number) => {
+    const e = near(x, y);
+    if (e === last.current) return;
+    last.current = e;
+    setAim(e);
+    if (e >= 0) buzz('tick');
+  };
+  const sew = (ok: boolean) => {
+    const e = last.current;
+    last.current = -1;
+    setAim(-1);
+    if (ok && e >= 0) onPlay(e);
+  };
+  const touch = usePanGesture({
+    minDistance: 0,
+    maxPointers: 1,
+    enabled: mine,
+    onBegin: (e) => {
       'worklet';
-      if (!e.canceled) scheduleOnRN(tap, e.x, e.y);
+      scheduleOnRN(look, e.x, e.y);
+    },
+    onUpdate: (e) => {
+      'worklet';
+      scheduleOnRN(look, e.x, e.y);
+    },
+    onFinalize: (e) => {
+      'worklet';
+      // Pulled off the cloth: changed my mind.
+      scheduleOnRN(sew, e.x > -14 && e.y > -14 && e.x < width + 14 && e.y < width + 14);
     },
   });
   return (
@@ -62,23 +115,14 @@ export const QuiltBoard = memo(function QuiltBoard({ q, width, colours, mine, on
       <View style={s.under}>
         <Fibre card strength={0.9} />
       </View>
+      {q.patches.map((by, i) => (by ? <Patch key={i} i={i} x={pad + (i % QUILT) * c + 5} y={pad + Math.floor(i / QUILT) * c + 5} size={c - 10} color={colours[by]} fresh={q.last !== undefined && edgesOf(i).includes(q.last)} /> : null))}
       <Svg width={width} height={width} style={s.none}>
-        {q.patches.map((p, i) => {
-          const [x, y] = [pad + (i % QUILT) * c, pad + Math.floor(i / QUILT) * c];
-          return p ? (
-            <G key={i} x={x + 5} y={y + 5}>
-              <Rect width={c - 10} height={c - 10} rx={3} fill={colours[p]} fillOpacity={0.86} />
-              {/* The weave of the cloth, turned with every patch. */}
-              <Path d={(i % 2 ? [0.2, 0.4, 0.6, 0.8].map((u) => `M4 ${u * (c - 10)}H${c - 14}`) : [0.2, 0.4, 0.6, 0.8].map((u) => `M${u * (c - 10)} 4V${c - 14}`)).join('')} stroke="#FFFFFF" strokeOpacity={0.3} strokeWidth={2} strokeDasharray="5 4" />
-              <Path d="M0 -5.4C-2 -9 -8 -7.6 -7 -2.4C-6.2 1.4 -2.4 4 0 6.4C2.4 4 6.2 1.4 7 -2.4C8 -7.6 2 -9 0 -5.4Z" fill="#FFFFFF" fillOpacity={0.85} transform={`translate(${(c - 10) / 2} ${(c - 10) / 2}) scale(${c / 62})`} />
-            </G>
-          ) : null;
-        })}
         {Array.from({ length: LYING * 2 }, (_, e) => {
           if (q.sewn.has(e)) return null;
           const [x0, y0, x1, y1] = at(e);
           return <Path key={e} d={`M${x0} ${y0}L${x1} ${y1}`} stroke={t.cream.line} strokeWidth={2} strokeDasharray="2 6" strokeLinecap="round" />;
         })}
+        {aim >= 0 ? <Path d={`M${at(aim)[0]} ${at(aim)[1]}L${at(aim)[2]} ${at(aim)[3]}`} stroke={me} strokeOpacity={0.5} strokeWidth={7} strokeLinecap="round" /> : null}
         {[...q.sewn].map(([e, by]) => {
           const [x0, y0, x1, y1] = at(e);
           return <Sewn key={e} x0={x0} y0={y0} x1={x1} y1={y1} color={colours[by]} fresh={e === q.last} />;

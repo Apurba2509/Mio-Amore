@@ -18,8 +18,10 @@ import { CREDIT } from '@/features/map/style';
 import type { PaperHandle } from '@/features/map/types';
 import { useGlide } from '@/features/map/useGlide';
 import { buzz, feel } from '@/feel';
+import { useArrived } from '@/lib/arrived';
 import { ago, dateOf, dayOf } from '@/lib/dates';
 import { distanceKm, distanceText } from '@/lib/geo';
+import { metersOf, pickUp } from '@/lib/pickup';
 import type { Mode, Place, Way } from '@/lib/ways';
 import { burst } from '@/paper/Burst';
 import { Arrow } from '@/paper/Calendar';
@@ -116,7 +118,9 @@ export default function MapPage() {
   const [looking, setLooking] = useState(false);
   const [paper, setPaper] = useState(250);
   const map = useRef<PaperHandle>(null);
+  const sharing = demo || isSharing();
 
+  // Once more as soon as I show myself: only then the phone may have said yes to being asked.
   useEffect(() => {
     if (demo) return;
     let stop = () => {};
@@ -126,36 +130,49 @@ export default function MapPage() {
       gone = true;
       stop();
     };
-  }, [demo]);
+  }, [demo, sharing]);
   // The pretend partner sets off to meet you.
   useEffect(() => (demo ? stroll() : undefined), [demo]);
-  const a = demo ? mine.spot : near;
+  const a = demo ? mine.spot : near ?? mine.spot;
   const b = theirs?.spot;
   const [ga, gb] = [useGlide(a), useGlide(b)];
   const km = a && b ? distanceKm(a, b) : undefined;
-  const sharing = demo || isSharing();
 
   /* --------------------------------------------------------- the way there */
   const asked = useRef<{ a: Place; b: Place; mode: Mode; at: number }>(undefined);
+  const search = useRef(0);
+  const [nudge, setNudge] = useState(0);
+  useEffect(() => () => {
+    search.current = -1;
+  }, []);
   useEffect(() => {
     if (!a || !b || km === undefined || km > FURTHEST_KM || km < 0.05) return;
-    const l = asked.current;
-    const moved = l ? Math.max(distanceKm(l.a, a), distanceKm(l.b, b)) : 1;
-    // Again only when somebody has really moved, and not more than every few seconds.
-    if (l && l.mode === mode && (moved < 0.045 || Date.now() - l.at < 7000)) return;
-    asked.current = { a, b, mode, at: Date.now() };
-    let on = true;
-    setLooking(true);
-    findWay(a, b, mode)
-      .then((w) => on && setWays((all) => ({ ...all, [mode]: w })))
-      .catch(() => {
-        if (asked.current) asked.current.at = 0;
-      })
-      .finally(() => on && setLooking(false));
-    return () => {
-      on = false;
+    const again = (ms: number) => {
+      const f = setTimeout(() => setNudge((n) => n + 1), ms);
+      return () => clearTimeout(f);
     };
-  }, [a, b, km, mode]);
+    const l = asked.current;
+    if (l && l.mode === mode) {
+      // Only when somebody has really moved, and not more than every few seconds. But then for
+      // certain: maybe nobody moves again.
+      if (Math.max(distanceKm(l.a, a), distanceKm(l.b, b)) < 0.045) return;
+      const wait = 7000 - (Date.now() - l.at);
+      if (wait > 0) return again(wait);
+    }
+    asked.current = { a, b, mode, at: Date.now() };
+    const mySearch = ++search.current;
+    setLooking(true);
+    // Somebody may take a step while it is being looked for. The answer is still good.
+    findWay(a, b, mode)
+      .then((w) => search.current >= 0 && setWays((all) => ({ ...all, [mode]: w })))
+      .catch(() => {
+        if (search.current !== mySearch) return;
+        asked.current = undefined;
+        again(5000);
+      })
+      .finally(() => search.current === mySearch && setLooking(false));
+    // `nudge` only means: look once more.
+  }, [a, b, km, mode, nudge]);
   const way = ways[mode];
 
   const both = useMemo(() => [ga, gb].filter((p): p is Place => !!p), [ga, gb]);
@@ -170,20 +187,26 @@ export default function MapPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, !!way]);
 
-  // It follows the two of you, until a finger says otherwise.
+  // It follows whoever is there, one or two, until a finger says otherwise.
   const [free, setFree] = useState(false);
-  const framed = useRef<{ a: Place; b: Place; at: number }>(undefined);
+  const framed = useRef<{ a?: Place; b?: Place; at: number }>(undefined);
   const frame = useCallback((ms: number) => {
-    if (!a) return;
-    framed.current = { a, b: b ?? a, at: Date.now() };
-    map.current?.show(way ? [a, ...way.line.map(([lng, lat]) => ({ lng, lat })), ...(b ? [b] : [])] : b ? [a, b] : [a], ms);
+    const here = [a, b].filter((p): p is Place => !!p);
+    if (!here.length) return;
+    framed.current = { a, b, at: Date.now() };
+    map.current?.show(way && a ? [a, ...way.line.map(([lng, lat]) => ({ lng, lat })), ...(b ? [b] : [])] : here, ms);
   }, [a, b, way]);
   useEffect(() => {
-    if (free || !a || !b) return;
+    if (free || (!a && !b)) return;
     const l = framed.current;
-    if (!l) return void (framed.current = { a, b, at: Date.now() });
-    const moved = Math.max(distanceKm(l.a, a), distanceKm(l.b, b));
-    if (Date.now() - l.at > 2500 && moved > Math.max(0.025, distanceKm(a, b) * 0.09)) frame(1300);
+    // Somebody new on the map has just been brought into the picture.
+    if (!l || (a && !l.a) || (b && !l.b)) return void (framed.current = { a, b, at: Date.now() });
+    const moved = Math.max(a && l.a ? distanceKm(l.a, a) : 0, b && l.b ? distanceKm(l.b, b) : 0);
+    if (moved <= (a && b ? Math.max(0.025, distanceKm(a, b) * 0.09) : 0.04)) return;
+    // Not at every step, but in the end for certain: the first place a phone tells can be an old
+    // one, somewhere else, and after the right one maybe nobody moves again.
+    const f = setTimeout(() => frame(1300), Math.max(0, 2500 - (Date.now() - l.at)));
+    return () => clearTimeout(f);
   }, [a, b, frame, free]);
 
   // You found each other.
@@ -199,7 +222,13 @@ export default function MapPage() {
     }
   }, [km]);
 
-  const line = useMemo<[number, number][] | undefined>(() => (way && a && b ? [[ga?.lng ?? a.lng, ga?.lat ?? a.lat], ...way.line.slice(1, -1), [gb?.lng ?? b.lng, gb?.lat ?? b.lat]] : a && b ? [[a.lng, a.lat], [b.lng, b.lat]] : undefined), [a, b, ga, gb, way]);
+  // The thread begins and ends at the two of you, and what lies behind is gone. So are its minutes.
+  const line = useMemo<[number, number][] | undefined>(() => (a && b ? (way ? pickUp(way.line, ga ?? a, gb ?? b) : [[a.lng, a.lat], [b.lng, b.lat]]) : undefined), [a, b, ga, gb, way]);
+  const left = useMemo(() => {
+    if (!way || !line) return undefined;
+    const meters = Math.min(way.meters, metersOf(line));
+    return { ...way, meters, seconds: way.meters ? (way.seconds * meters) / way.meters : way.seconds };
+  }, [line, way]);
   const pins = useMemo(() => [
     ...(gb ? [{ id: 'them', at: gb, what: <Pin who={them} thread={t.thread} moving={(theirs?.spot?.speed ?? 0) > 0.6} old={Date.now() - (theirs?.spot?.at ?? 0) > 10 * 60_000} /> }] : []),
     ...(ga ? [{ id: 'me', at: ga, what: <Pin who={me} thread={t.butter.bg} moving={false} /> }] : []),
@@ -211,12 +240,13 @@ export default function MapPage() {
     void Linking.openURL(Platform.OS === 'ios' ? `http://maps.apple.com/?daddr=${to}&dirflg=${mode === 'foot' ? 'w' : 'd'}` : `https://www.google.com/maps/dir/?api=1&destination=${to}&travelmode=${mode === 'foot' ? 'walking' : 'driving'}`).catch(() => {});
   }, [b, mode]);
   const w = Math.min(width, 560);
+  const arrived = useArrived();
   return (
     <View style={[s.fill, { backgroundColor: t.ground }]}>
       <StatusBar style={t.night ? 'light' : 'dark'} animated />
-      {both.length ? (
+      {both.length ? (arrived ? (
         <PaperMap ref={map} night={t.night} room={{ top: inset.top + 130, bottom: paper + 40 }} start={both} pins={pins} line={line} loose={!way} thread={t.thread} shade={`rgb(${t.shade})`} onMoved={() => free || setFree(true)} />
-      ) : (
+      ) : <Fibre />) : (
         <View style={[s.nobody, { paddingBottom: paper }]}>
           <Fibre />
           <Ink kind="h1" center>
@@ -242,7 +272,7 @@ export default function MapPage() {
       </View>
       {free && both.length ? (
         <Animated.View entering={FadeIn.duration(220)} style={[s.again, { bottom: paper + 14 }]}>
-          <Label small tone="cream" title={both.length > 1 ? 'Both of us' : 'Back to me'} onPress={() => { setFree(false); frame(900); }} />
+          <Label small tone="cream" title={both.length > 1 ? 'Both of us' : 'Back to me'} onPress={() => { setFree(false); frame(900); }} style={s.both} />
         </Animated.View>
       ) : null}
       <View style={[s.sheet, { width: w, left: (width - w) / 2 }]} onLayout={(e) => setPaper(e.nativeEvent.layout.height)}>
@@ -251,7 +281,7 @@ export default function MapPage() {
           <Fibre />
           {km !== undefined && km > 0.05 ? (
             <Animated.View entering={FadeIn.duration(240)} style={s.tickets}>
-              {(['foot', 'car'] as Mode[]).map((k) => <ModeTicket key={k} mode={k} on={mode === k} way={ways[k] ?? guess(km, k)} sure={!!ways[k]} onPress={() => { if (mode !== k) { buzz('light'); setMode(k); } }} />)}
+              {(['foot', 'car'] as Mode[]).map((k) => <ModeTicket key={k} mode={k} on={mode === k} way={(mode === k && left) || ways[k] || guess(km, k)} sure={!!ways[k]} onPress={() => { if (mode !== k) { buzz('light'); setMode(k); } }} />)}
             </Animated.View>
           ) : null}
           {b ? (
@@ -294,7 +324,8 @@ export default function MapPage() {
 }
 
 const s = StyleSheet.create({
-  again: { position: 'absolute', left: 0, right: 0, alignItems: 'center', pointerEvents: 'box-none' },
+  again: { position: 'absolute', left: 0, right: 0, pointerEvents: 'box-none' },
+  both: { alignSelf: 'center' },
   fill: { flex: 1 },
   nobody: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 40, gap: 10 },
   top: { position: 'absolute', left: 16, right: 16, alignItems: 'flex-start' },

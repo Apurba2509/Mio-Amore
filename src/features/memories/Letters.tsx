@@ -1,8 +1,8 @@
 /** The bundle of letters: some for now, some for a certain day, some for when you need them. */
-import { memo, type ReactNode, useEffect, useMemo, useState } from 'react';
+import { type ComponentRef, memo, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { GestureDetector, useLongPressGesture } from 'react-native-gesture-handler';
-import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, interpolate, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { OPEN_WHEN, openWhen } from '@/content/letters';
@@ -19,7 +19,7 @@ import { ask, sheet, slip } from '@/paper/Over';
 import { Portrait } from '@/paper/portrait';
 import { SPRING } from '@/theme';
 
-import { Envelope, PAPERS, Wax, WAX } from './Envelope';
+import { Envelope, letterIn, Lines, PAPERS, Wax, WAX } from './Envelope';
 
 const label = (w: LetterWhen) => (w.t === 'open' ? `when ${openWhen(w.tag)}` : w.t === 'day' ? `on ${shortDate(w.day)}` : '');
 
@@ -66,7 +66,7 @@ export const Letters = memo(function Letters() {
         </ScrollView>
       ) : (
         <Ink soft style={s.none}>
-          One for a sleepless night, one for your next fight, one for a day far away. {them.name} finds them here, sealed.
+          One for a bad day, one for your next fight, one for a day far away. {them.name} finds them here, sealed.
         </Ink>
       )}
     </View>
@@ -87,29 +87,64 @@ function Paper({ children, tall }: { children: ReactNode; tall?: number }) {
   );
 }
 
+/** So far the letter looks out of its envelope before it is taken out. */
+const OUT = 0.78;
+
+/**
+ * A letter, and before it was read the envelope around it. The page is there from the beginning,
+ * unseen, so the paper under it never changes its size. When the seal is broken the envelope sinks
+ * away, and the very sheet that came out of it grows into the page: its lines become the words.
+ */
 function ReadSheet({ id }: { id: string }) {
   const t = usePaper();
-  const { width, height } = useWindowDimensions();
+  const { width, height, fontScale } = useWindowDimensions();
   const { uid } = useSession();
   const me = useMe();
   const them = useThem();
   const l = useDoc('letter', id);
   const was = !!useDoc('opened', `opened:${id}`);
   const mine = l?.by === uid;
-  const [out, setOut] = useState(was || mine);
+  const [came] = useState(!was && !mine);
+  const [sealed, setSealed] = useState(came);
   const crack = useSharedValue(0);
   const open = useSharedValue(0);
   const rise = useSharedValue(0);
   const shake = useSharedValue(0);
-  const w = Math.min(width - 90, 300);
+  const fall = useSharedValue(0);
+  const grow = useSharedValue(came ? 0 : 1);
+  const from = useSharedValue({ x: 0, y: 0, w: 1, h: 1 });
+  const box = useRef<ComponentRef<typeof View>>(null);
+  const page = useRef<ComponentRef<typeof View>>(null);
+  const w = Math.min(width - 90, 300, height * 0.36);
+  const room = came ? w * 1.16 + 150 * fontScale : 0;
+
+  const takeOut = () => {
+    feel.paper();
+    box.current?.measureInWindow((bx, by, bw, bh) =>
+      page.current?.measureInWindow((px, py, pw, ph) => {
+        const a = letterIn(bw, bh, OUT);
+        if (pw && ph) from.set({ x: bx + a.x - px, y: by + a.y - py, w: a.w / pw, h: a.h / ph });
+        grow.set(withSpring(1, SPRING.gentle));
+      }),
+    );
+    setTimeout(() => {
+      setSealed(false);
+      if (!grow.get()) grow.set(1);
+    }, 900);
+  };
   const broken = () => {
     if (l && !mine) store.put('opened', { letter: id }, { id: `opened:${id}` });
     play('seal', 0.6);
     buzz('success');
-    setTimeout(() => {
-      feel.paper();
-      setOut(true);
-    }, 1250);
+    setTimeout(takeOut, 1320);
+  };
+  const breaks = () => {
+    'worklet';
+    shake.set(withTiming(0, { duration: 60 }));
+    crack.set(withTiming(0, { duration: 260 }));
+    open.set(withSpring(1, { mass: 1, damping: 16, stiffness: 70 }));
+    rise.set(withDelay(420, withSpring(OUT, { mass: 1, damping: 17, stiffness: 60 })));
+    fall.set(withDelay(1040, withTiming(1, { duration: 280, easing: Easing.in(Easing.quad) })));
   };
   const hold = useLongPressGesture({
     minDuration: 620,
@@ -122,9 +157,8 @@ function ReadSheet({ id }: { id: string }) {
     },
     onActivate: () => {
       'worklet';
-      shake.set(withTiming(0, { duration: 60 }));
-      open.set(withSpring(1, { mass: 1, damping: 16, stiffness: 70 }));
-      rise.set(withDelay(420, withSpring(0.78, { mass: 1, damping: 17, stiffness: 60 })));
+      if (open.get() > 0) return;
+      breaks();
       scheduleOnRN(broken);
     },
     onFinalize: () => {
@@ -135,70 +169,95 @@ function ReadSheet({ id }: { id: string }) {
     },
   });
   const env = useAnimatedStyle(() => ({ transform: [{ translateX: shake.get() * 2.4 * crack.get() }, { rotate: `${shake.get() * 0.8 * crack.get()}deg` }, { scale: 1 + 0.04 * crack.get() }] }));
+  const talk = useAnimatedStyle(() => ({ opacity: 1 - fall.get() }));
+  const envelope = useAnimatedStyle(() => ({ opacity: grow.get() > 0 ? 0 : 1 }));
+  const sheetOut = useAnimatedStyle(() => {
+    const g = grow.get();
+    const f = from.get();
+    return { opacity: g > 0 ? 1 : 0, transform: [{ translateX: f.x * (1 - g) }, { translateY: f.y * (1 - g) }, { scaleX: f.w + (1 - f.w) * g }, { scaleY: f.h + (1 - f.h) * g }] };
+  });
+  const lines = useAnimatedStyle(() => ({ opacity: interpolate(grow.get(), [0, 0.45], [1, 0], 'clamp') }));
+  const words = useAnimatedStyle(() => ({ opacity: interpolate(grow.get(), [0.12, 0.75], [0, 1], 'clamp') }));
   if (!l) return null;
-  const from = mine ? me : them;
-  if (!out) {
-    return (
-      <View style={s.closed}>
-        <Ink kind="h1" center>
-          {l.d.when.t === 'open' ? `Open when ${openWhen(l.d.when.tag)}` : `A letter from ${them.name}`}
-        </Ink>
-        <View style={{ paddingTop: w * 0.5 }}>
-          <GestureDetector gesture={hold}>
-            <Animated.View style={env} accessible accessibilityRole="button" accessibilityLabel="Sealed envelope" accessibilityHint="Hold to break the seal" accessibilityActions={[{ name: 'activate' }]} onAccessibilityAction={broken}>
-              <Envelope width={w} paper={l.d.paper} seal={l.d.seal} open={open} out={rise} />
-            </Animated.View>
-          </GestureDetector>
-        </View>
-        <Ink soft center>
-          {l.d.when.t === 'open' ? 'Is it that kind of day? Hold the seal to break it. It only breaks once.' : 'Hold the seal to break it.'}
-        </Ink>
-      </View>
-    );
-  }
+  const by = mine ? me : them;
   return (
-    <ScrollView showsVerticalScrollIndicator={false} style={s.scroll} contentContainerStyle={s.in}>
-      <Animated.View entering={FadeIn.duration(420)}>
-        <Paper tall={height * 0.4}>
-          {l.d.when.t !== 'now' ? (
-            <Ink kind="tiny" color="#94766B">
-              {l.d.when.t === 'open' ? `open when ${openWhen(l.d.when.tag)}` : `for ${longDate(l.d.when.day)}`}
-            </Ink>
-          ) : null}
-          <Ink kind="hand" color={t.cream.ink} style={s.body}>
-            {l.d.body}
-          </Ink>
-          <View style={s.sign}>
-            <Ink kind="handBig" color="#8E2036">
-              {from.name}
-            </Ink>
-            <Portrait cast={{ ...from.look, eyes: 'happy', mouth: 'kiss', blush: 2 }} size={58} />
-          </View>
-          <Ink kind="tiny" color="#94766B" style={s.date}>
-            {longDate(dayOf(l.at))}
-          </Ink>
-        </Paper>
-      </Animated.View>
-      {mine ? (
-        <View style={s.acts}>
-          <Ink soft>{l.me ? 'It has not left yet.' : was ? `${them.name} has read it.` : `${them.name} has not opened it yet.`}</Ink>
-          <Stitched
-            title={l.me ? 'Do not send it' : 'Take it back'}
-            color={t.faint}
-            onPress={async () => {
-              if (!(await ask({ title: l.me ? 'Throw this letter away?' : 'Take this letter back?', yes: 'Yes', no: 'Leave it' }))) return;
-              void gifts.unwrap(id);
-              store.drop(id);
-              store.drop(`opened:${id}`);
-              feel.paper();
-              sheet.close();
-            }}
-          />
+    <View style={[s.reading, { minHeight: room }]}>
+      <ScrollView showsVerticalScrollIndicator={false} scrollEnabled={!sealed} aria-hidden={sealed} style={s.scroll} contentContainerStyle={s.in}>
+        <View ref={page} collapsable={false}>
+          <Animated.View style={[s.corner, sheetOut]}>
+            <Paper tall={Math.max(height * 0.4, room - 22)}>
+              {came ? (
+                <Animated.View style={[StyleSheet.absoluteFill, lines]}>
+                  <Lines />
+                </Animated.View>
+              ) : null}
+              <Animated.View style={[s.words, words]}>
+                {l.d.when.t !== 'now' ? (
+                  <Ink kind="tiny" color="#94766B">
+                    {l.d.when.t === 'open' ? `open when ${openWhen(l.d.when.tag)}` : `for ${longDate(l.d.when.day)}`}
+                  </Ink>
+                ) : null}
+                <Ink kind="hand" color={t.cream.ink} style={s.body}>
+                  {l.d.body}
+                </Ink>
+                <View style={s.sign}>
+                  <Ink kind="handBig" color="#8E2036">
+                    {by.name}
+                  </Ink>
+                  <Portrait cast={{ ...by.look, eyes: 'happy', mouth: 'kiss', blush: 2 }} size={58} />
+                </View>
+                <Ink kind="tiny" color="#94766B" style={s.date}>
+                  {longDate(dayOf(l.at))}
+                </Ink>
+              </Animated.View>
+            </Paper>
+          </Animated.View>
         </View>
+        {mine ? (
+          <View style={s.acts}>
+            <Ink soft>{l.me ? 'It has not left yet.' : was ? `${them.name} has read it.` : `${them.name} has not opened it yet.`}</Ink>
+            <Stitched
+              title={l.me ? 'Do not send it' : 'Take it back'}
+              color={t.faint}
+              onPress={async () => {
+                if (!(await ask({ title: l.me ? 'Throw this letter away?' : 'Take this letter back?', yes: 'Yes', no: 'Leave it' }))) return;
+                void gifts.unwrap(id);
+                store.drop(id);
+                store.drop(`opened:${id}`);
+                feel.paper();
+                sheet.close();
+              }}
+            />
+          </View>
+        ) : null}
+      </ScrollView>
+      {sealed ? (
+        <Animated.View style={[StyleSheet.absoluteFill, s.closed, envelope]}>
+          <Animated.View style={talk}>
+            <Ink kind="h1" center>
+              {l.d.when.t === 'open' ? `Open when ${openWhen(l.d.when.tag)}` : `A letter from ${them.name}`}
+            </Ink>
+          </Animated.View>
+          <View style={{ paddingTop: w * 0.5 }}>
+            <GestureDetector gesture={hold}>
+              <Animated.View style={env} accessible accessibilityRole="button" accessibilityLabel="Sealed envelope" accessibilityHint="Hold to break the seal" accessibilityActions={ACTIVATE} onAccessibilityAction={() => { breaks(); broken(); }}>
+                <View ref={box} collapsable={false}>
+                  <Envelope width={w} paper={l.d.paper} seal={l.d.seal} open={open} out={rise} fall={fall} />
+                </View>
+              </Animated.View>
+            </GestureDetector>
+          </View>
+          <Animated.View style={talk}>
+            <Ink soft center>
+              {l.d.when.t === 'open' ? 'Is it that kind of day? Hold the seal to break it. It only breaks once.' : 'Hold the seal to break it.'}
+            </Ink>
+          </Animated.View>
+        </Animated.View>
       ) : null}
-    </ScrollView>
+    </View>
   );
 }
+const ACTIVATE = [{ name: 'activate' }];
 export const openLetter = (id: string) => sheet.open(<ReadSheet id={id} />);
 
 /* ----------------------------------------------------------------- writing */
@@ -247,7 +306,7 @@ export function WriteSheet() {
       </View>
       {when.t === 'day' ? <Calendar value={day} onChange={setDay} from={addDays(today, 1)} /> : null}
       <View style={s.make}>
-        <Envelope width={170} paper={paper} seal={seal} />
+        <Envelope width={148} paper={paper} seal={seal} />
         <View style={s.choose}>
           <View style={s.papers}>
             {PAPERS.map((c, i) => (
@@ -274,7 +333,8 @@ const s = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginHorizontal: 22, marginBottom: 8 },
   row: { paddingHorizontal: 18, paddingTop: 10, paddingBottom: 6, gap: 14, alignItems: 'flex-end' },
   one: { width: 148, alignItems: 'center', gap: 2 },
-  room: { paddingTop: 46 },
+  // An open flap stands up by three fifths of the envelope, and the row must not cut it off.
+  room: { paddingTop: 58 },
   top: { marginTop: 8 },
   none: { marginHorizontal: 22 },
   paper: { padding: 22, paddingTop: 20, borderRadius: 2, gap: 8 },
@@ -282,14 +342,18 @@ const s = StyleSheet.create({
   body: { lineHeight: 35 },
   sign: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 6, marginTop: 10 },
   date: { alignSelf: 'flex-end' },
-  closed: { alignItems: 'center', gap: 22, paddingBottom: 18 },
+  reading: { flexShrink: 1 },
+  corner: { transformOrigin: 'left top' },
+  words: { gap: 8 },
+  closed: { alignItems: 'center', justifyContent: 'center', gap: 22, paddingBottom: 18 },
   scroll: { flexShrink: 1, marginHorizontal: -22 },
   in: { paddingHorizontal: 22, paddingBottom: 22, gap: 16 },
   acts: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' },
   picks: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 20, rowGap: 8 },
-  make: { flexDirection: 'row', alignItems: 'center', gap: 18, paddingVertical: 6 },
+  make: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 6 },
   choose: { flex: 1, gap: 16 },
-  papers: { flexDirection: 'row', gap: 9, alignItems: 'center', height: 36, flexWrap: 'wrap' },
+  // Five fit beside the envelope. On a narrow phone the fifth goes below, with room of its own.
+  papers: { flexDirection: 'row', gap: 9, alignItems: 'center', minHeight: 36, flexWrap: 'wrap' },
   scrap: { width: 26, height: 30, borderWidth: 1.6, borderRadius: 2 },
   main: { alignSelf: 'center' },
 });

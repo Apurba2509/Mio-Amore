@@ -24,6 +24,9 @@ export interface LiveState {
   hold?: number;
   /** Finger position 0..1 while in the touch game. */
   tip?: [number, number];
+  /** The game they are sitting at, and how far they are in it right now. */
+  at?: string;
+  n?: number;
   bat?: { level: number; charging: boolean };
   spot?: Spot;
   /** Sharing until (ms). -1 = until switched off. Absent = not sharing. */
@@ -71,7 +74,7 @@ export class Live {
   connect(route: NonNullable<Live['route']>, remembered?: LiveState) {
     this.disconnect();
     this.route = route;
-    this.theirs = remembered ? { ...remembered, on: false, typing: undefined, hold: undefined, tip: undefined } : undefined;
+    this.theirs = remembered ? { ...remembered, on: false, typing: undefined, hold: undefined, tip: undefined, at: undefined, n: undefined } : undefined;
     this.stop = onSnapshot(
       doc(route.fs, 'couples', route.couple, 'live', route.them),
       (snap) => {
@@ -102,6 +105,18 @@ export class Live {
     this.route = undefined;
     this.theirs = undefined;
     this.tell();
+  }
+
+  /** The last word before signing out: not here any more, and nowhere on the map. Without a signal it can not wait for ever. */
+  async goodbye() {
+    this.mine = { on: false, seen: Date.now(), tz: this.mine.tz };
+    await Promise.race([this.flush(), new Promise((ok) => setTimeout(ok, 1500))]);
+  }
+
+  /** For the next person, or for nobody: where I am and what I am doing was only for the one before. */
+  forget() {
+    const { on, tz, push } = this.mine;
+    this.mine = { on, tz, push, seen: 0 };
   }
 
   /** `now` skips the short wait, for things a person is watching happen. */

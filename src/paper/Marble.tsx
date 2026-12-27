@@ -11,9 +11,10 @@
  * inks are the two colours the two people wear.
  */
 import { Fill, ImageShader, Shader, Skia, useImage } from '@shopify/react-native-skia';
-import { memo, useMemo } from 'react';
-import { PixelRatio } from 'react-native';
-import { type SharedValue, useDerivedValue } from 'react-native-reanimated';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import { PixelRatio, StyleSheet, View } from 'react-native';
+import Animated, { FadeOut, type SharedValue, useDerivedValue, useFrameCallback, useSharedValue } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 
 import type { Dye } from '@/data/look';
 import { Drawn } from '@/scene/Drawn';
@@ -76,7 +77,11 @@ half4 main(float2 q) {
   return half4(half3(clamp(c, 0.0, 1.0)), 1.0);
 }`;
 
-export const Marble = memo(function Marble({ width, height, seed, mine, theirs, made, finger, scale = 100, density = 2 }: {
+/** Paper without a drop on it, as the recipe above paints it. By night the lamp is lower. */
+export const SHEET = '#F6EDDC';
+const NIGHT_SHEET = '#C5BEB0';
+
+export const Marble = memo(function Marble({ width, height, seed, mine, theirs, made, finger, scale = 100, density = 2, fades, onReady }: {
   width: number;
   height: number;
   /** The couple's id. */
@@ -90,21 +95,47 @@ export const Marble = memo(function Marble({ width, height, seed, mine, theirs, 
   scale?: number;
   /** Less for a whole screen of it: ink on water has no hard edges. */
   density?: number;
+  /** It will be faded or enlarged as a whole. That takes another kind of canvas on Android, a little slower. */
+  fades?: boolean;
+  /** Called once, when the first picture is on the glass. */
+  onReady?: () => void;
 }) {
   const t = usePaper();
   const effect = useMemo(() => Skia.RuntimeEffect.Make(SRC)!, []);
   const fibre = useImage(require('#/assets/paper/card.png'));
   const fixed = useMemo(() => ({ ...recipe(seed, mine, theirs, height > width * 1.3), res: [width, height], k: scale, night: t.night ? 1 : 0, grain: 1 / Math.min(density, PixelRatio.get()) }), [density, height, mine, scale, seed, t.night, theirs, width]);
   const u = useDerivedValue(() => ({ ...fixed, made: made ? made.get() : 1, finger: finger ? finger.get() : [0, 0, 0, 0] }));
+  // The first picture takes a moment, on some phones a long one: the recipe has to be
+  // learned. Until then a canvas is a black hole, so a blank sheet lies on top of it.
+  const [painted, setPainted] = useState(false);
+  const frames = useSharedValue(0);
+  const seen = useCallback(() => {
+    setPainted(true);
+    onReady?.();
+  }, [onReady]);
+  // Learning happens between two of these, so a few of them later it is over.
+  const count = useFrameCallback(() => {
+    'worklet';
+    frames.set(frames.get() + 1);
+    if (frames.get() === 5) scheduleOnRN(seen);
+  }, false);
+  const drawn = !!fibre;
+  useEffect(() => {
+    count.setActive(drawn && !painted);
+    return () => count.setActive(false);
+  }, [count, drawn, painted]);
   return (
-    <Drawn opaque width={width} height={height} density={density}>
-      {fibre ? (
-        <Fill>
-          <Shader source={effect} uniforms={u}>
-            <ImageShader image={fibre} tx="repeat" ty="repeat" transform={[{ scale: 0.5 }]} />
-          </Shader>
-        </Fill>
-      ) : null}
-    </Drawn>
+    <View style={{ width, height }}>
+      <Drawn opaque={!fades} width={width} height={height} density={density}>
+        {fibre ? (
+          <Fill>
+            <Shader source={effect} uniforms={u}>
+              <ImageShader image={fibre} tx="repeat" ty="repeat" transform={[{ scale: 0.5 }]} />
+            </Shader>
+          </Fill>
+        ) : null}
+      </Drawn>
+      {painted ? null : <Animated.View exiting={FadeOut.duration(200)} style={[StyleSheet.absoluteFill, { backgroundColor: t.night ? NIGHT_SHEET : SHEET }]} />}
+    </View>
   );
 });

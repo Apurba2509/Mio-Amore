@@ -6,7 +6,7 @@ import { signInWithEmailAndPassword, updatePassword } from 'firebase/auth';
 import { passwordKeys } from '@/data/crypto';
 import { Trouble } from '@/data/session';
 
-import { couple, phone, switchOff, until } from '../helpers';
+import { couple, phone, signedIn, switchOff, until, wait } from '../helpers';
 
 afterEach(switchOff);
 after(() => setTimeout(() => process.exit(), 50));
@@ -31,6 +31,33 @@ test('a new phone gets everything back with just the password', async () => {
   await until(() => N.store.get<'nick'>('priv')?.d.name === 'filter coffee, no sugar', 'private things');
   assert.equal(N.session.state.couple?.them, B.session.state.uid);
   assert.equal(N.session.state.handoffWaiting, false);
+});
+
+test('a new phone does not bring back how things were before you two met', async () => {
+  const [A, B] = await couple();
+  const id = `person:${A.session.state.uid}`;
+  A.store.put('person', { ...A.store.get<'person'>(id)!.d, name: 'Asha with the new hat' }, { id });
+  await until(() => B.store.get<'person'>(id)?.d.name === 'Asha with the new hat', 'the other one sees it');
+
+  const N = await signedIn('new', A.email, A.password);
+  await until(() => N.store.get<'person'>(id)?.d.name === 'Asha with the new hat', 'the new phone knows it');
+  await wait(1500);
+  // Whoever comes next only knows what lies on the server.
+  const M = await signedIn('newer', B.email, B.password);
+  await until(() => M.store.get<'person'>(id)?.d.name === 'Asha with the new hat', 'and the server still has it');
+});
+
+test('an old page that lands on the server is put right again by whoever knows better', async () => {
+  const [A, B] = await couple();
+  const old = A.store.put('home', { motto: 'one spoon' }, { id: 'home' });
+  A.store.put('home', { motto: 'two spoons' }, { id: 'home' });
+  await until(() => B.store.get<'home'>('home')?.d.motto === 'two spoons', 'both have the new one');
+  // Something a phone may do after a long time in a drawer.
+  B.store.adopt([old]);
+  await B.session['usCh']!.flush();
+  await until(() => B.store.get<'home'>('home')?.d.motto === 'two spoons', 'it comes back by itself');
+  const M = await signedIn('newer', B.email, B.password);
+  await until(() => M.store.get<'home'>('home')?.d.motto === 'two spoons', 'and lies on the server again');
 });
 
 test('a wrong password is refused', async () => {

@@ -18,7 +18,7 @@ import { burst } from '@/paper/Burst';
 import { Calendar } from '@/paper/Calendar';
 import { Pick } from '@/paper/forms';
 import { Fibre, Ink, Label, usePaper } from '@/paper/kit';
-import { Marble } from '@/paper/Marble';
+import { Marble, SHEET } from '@/paper/Marble';
 import { sheet, Torn } from '@/paper/Over';
 import { Plate } from '@/paper/Plate';
 import { Portrait } from '@/paper/portrait';
@@ -50,6 +50,16 @@ function Joined({ onDone }: { onDone: () => void }) {
   const inks = useRef<[Dye, Dye]>(undefined);
   if (begun) inks.current ??= inksOf(me, them);
 
+  // First a blank sheet comes over the page. Under it the paper gets ready, and then the ink falls.
+  const blank = useSharedValue(0);
+  const [covered, setCovered] = useState(false);
+  const [painted, setPainted] = useState(false);
+  const onPainted = useCallback(() => setPainted(true), []);
+  useEffect(() => {
+    blank.set(withTiming(1, { duration: 280 }, (ok) => ok && scheduleOnRN(setCovered, true)));
+  }, [blank]);
+  const sheetOfPaper = useAnimatedStyle(() => ({ opacity: blank.get() }));
+
   const [asking, setAsking] = useState(false);
   const [other, setOther] = useState(false);
   const [day, setDay] = useState<Day>();
@@ -69,7 +79,7 @@ function Joined({ onDone }: { onDone: () => void }) {
   }, [height]);
   useEffect(() => sheet.close(), []);
   useEffect(() => {
-    if (!begun) return;
+    if (!begun || !painted) return;
     if (still) {
       plate.set(withDelay(300, withSpring(1, SPRING.gentle, (ok) => ok && scheduleOnRN(finish))));
       return;
@@ -85,7 +95,7 @@ function Joined({ onDone }: { onDone: () => void }) {
       clearTimeout(comb);
       clearTimeout(end);
     };
-  }, [begun, finish, made, plate, still]);
+  }, [begun, finish, made, painted, plate, still]);
   useEffect(() => {
     if (asking) up.set(withSpring(1, SPRING.gentle));
   }, [asking, up]);
@@ -129,7 +139,8 @@ function Joined({ onDone }: { onDone: () => void }) {
   return (
     <View style={[StyleSheet.absoluteFill, s.over]} accessibilityViewIsModal>
       <Animated.View style={[StyleSheet.absoluteFill, all]}>
-        <Marble seed={couple?.id ?? 'two'} mine={inks.current?.[0] ?? 'marina'} theirs={inks.current?.[1] ?? 'cherry'} width={width} height={height} made={made} scale={Math.max(100, width / 3.4)} density={1.5} />
+        <Animated.View style={[StyleSheet.absoluteFill, s.blank, sheetOfPaper]} />
+        {covered ? <Marble fades onReady={onPainted} seed={couple?.id ?? 'two'} mine={inks.current?.[0] ?? 'marina'} theirs={inks.current?.[1] ?? 'cherry'} width={width} height={height} made={made} scale={Math.max(100, width / 3.4)} density={1.5} /> : null}
       </Animated.View>
       <Animated.View style={[StyleSheet.absoluteFill, s.centre, all]}>
         <Animated.View style={plateAt} accessibilityLiveRegion="polite">
@@ -186,6 +197,7 @@ export function JoinedLayer() {
 }
 
 const s = StyleSheet.create({
+  blank: { backgroundColor: SHEET },
   over: { overflow: 'hidden' },
   centre: { alignItems: 'center', justifyContent: 'center' },
   two: { flexDirection: 'row', justifyContent: 'center', height: 96, marginTop: -8 },

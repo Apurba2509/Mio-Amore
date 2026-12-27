@@ -7,7 +7,9 @@
  * whose id contains the author, so nobody ever overwrites the other person.
  */
 
-import type { Look } from './look';
+import type { CardName } from '@/paper/palette';
+
+import type { Look, Pic } from './look';
 
 export type Uid = string;
 /** Calendar day, local, as YYYY-MM-DD. */
@@ -39,6 +41,8 @@ export interface GameSetup {
   first: Uid;
   /** Anything the game needs both sides to agree on, decided once. */
   seed: number;
+  /** The table of this game that was there before. Two that came after the same one were opened in the same moment. */
+  after?: string;
   /** A word or prompt only one side should see is kept here, still encrypted. */
   secret?: string;
   /** Played on one phone, passing it across the table. */
@@ -46,7 +50,8 @@ export interface GameSetup {
 }
 
 export interface DocMap {
-  person: { name: string; look: Look; birthday?: Day; tz?: string; bio?: string };
+  /** `face`: a photo instead of the otter, for those who want one. */
+  person: { name: string; look: Look; face?: Pic; birthday?: Day; tz?: string; bio?: string };
   /** One per couple, id "home". Last write wins. */
   home: { since?: Day; bay?: number; song?: string; motto?: string };
   /** What I call them. Private to me. */
@@ -64,6 +69,9 @@ export interface DocMap {
   react: { on: string; e: string };
   seen: { upTo: number };
 
+  /** What I stuck on their home screen (the widget "A note for you"). id: pinned:<uid>, so the newest covers the old one. */
+  pinned: { ink?: Drawing; text?: string; tone: CardName };
+
   mood: { m: string; note?: string; need?: string };
   touch: { k: TouchKind; n: number };
 
@@ -79,7 +87,8 @@ export interface DocMap {
   wish: { title: string; note?: string; done?: Day; memory?: string; icon: string };
   reason: { text: string };
 
-  game: { g: string; setup: GameSetup; over?: { won?: Uid; tie?: 1; score?: number } };
+  /** `stake`: what you play for. The one who loses owes it until it is `paid`. */
+  game: { g: string; setup: GameSetup; over?: { won?: Uid; tie?: 1; score?: number }; stake?: string; paid?: 1 };
   move: { game: string; n: number; v: unknown };
 }
 

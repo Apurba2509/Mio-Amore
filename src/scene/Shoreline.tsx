@@ -20,6 +20,8 @@ export const LIP = 24;
 /** The page slides over the scene: the scene follows at this share of the speed. */
 export const FOLLOW = 0.42;
 export const STRIP = 74;
+/** A moving strip reaches this far over its page. Edge to edge, the sea would shine through the seam as a hairline. */
+const OVER = 2;
 
 /** The paper that the sea runs out onto. */
 export interface Page {
@@ -90,8 +92,8 @@ export const Shoreline = ({ height, ...p }: { width: number; height: number; tim
 /** The edge as it stands, for a sheet of paper that is on its way. Sits above the top of its parent. */
 export const StillEdge = ({ width, time, light, page }: { width: number; time: SharedValue<number>; light: Light; page: Page }) => (
   <View style={{ position: 'absolute', left: 0, top: -STRIP, pointerEvents: 'none' }}>
-    <Drawn width={width} height={STRIP}>
-      <Edge width={width} time={time} light={light} page={page} />
+    <Drawn width={width} height={STRIP + OVER}>
+      <Edge width={width} time={time} light={light} page={page} deep={OVER} />
     </Drawn>
   </View>
 );
@@ -111,8 +113,8 @@ export function HeldEdge({ width, time, light, page, scroll }: { width: number; 
   const a = useAnimatedStyle(() => ({ opacity: on.get() }));
   return (
     <Animated.View style={[{ position: 'absolute', left: 0, top: -STRIP, pointerEvents: 'none' }, a]}>
-      <Drawn width={width} height={STRIP}>
-        <Edge width={width} time={held} light={light} page={page} />
+      <Drawn width={width} height={STRIP + OVER}>
+        <Edge width={width} time={held} light={light} page={page} deep={OVER} />
       </Drawn>
     </Animated.View>
   );

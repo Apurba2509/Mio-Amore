@@ -13,6 +13,8 @@ export interface Files {
   write(id: string, bytes: Uint8Array): Promise<void>;
   read(id: string): Promise<Uint8Array>;
   remove(id: string): Promise<void>;
+  /** All of them. */
+  clear(): Promise<void>;
   /** Something an <Image> or player can open. */
   uri(id: string): Promise<string>;
 }
@@ -168,6 +170,18 @@ export class Blobs {
       }
     }
     return undefined;
+  }
+
+  /** Only from this phone: on the server they belong to whoever wrote them. */
+  async forget(ids: string[]) {
+    for (const id of ids) await this.files.remove(id).catch(() => {});
+  }
+
+  /** Signing out: no photo, no voice and no film stays behind. */
+  async wipe() {
+    clearTimeout(this.retryTimer);
+    this.going.clear();
+    await this.files.clear();
   }
 
   async drop(id: string) {

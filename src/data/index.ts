@@ -13,7 +13,7 @@ import { Gifts } from './gifts';
 import { kv } from './kv';
 import { Outbox } from './outbox';
 import { Live } from './live';
-import { DEFAULT_ME, DEFAULT_THEM, type Look } from './look';
+import { DEFAULT_ME, DEFAULT_THEM, inPublic, type Look, type Pic } from './look';
 import { Piazza, type PiazzaApi, type PiazzaIdentity } from './piazza';
 import { secrets } from './secrets';
 import { Session } from './session';
@@ -49,6 +49,8 @@ export interface Someone {
   uid: Uid | undefined;
   name: string;
   look: Look;
+  /** Their photo, if they chose one. */
+  face?: Pic;
   birthday?: string;
   /** False while the seat next to you is still empty. */
   here: boolean;
@@ -58,19 +60,19 @@ export interface Someone {
 export const meNow = (): Someone => {
   const { uid } = session.state;
   const d = uid ? store.get<'person'>(`person:${uid}`)?.d : undefined;
-  return { uid, name: d?.name || 'You', look: d?.look ?? DEFAULT_ME, birthday: d?.birthday, here: true };
+  return { uid, name: d?.name || 'You', look: d?.look ?? DEFAULT_ME, face: d?.face, birthday: d?.birthday, here: true };
 };
 export const themNow = (): Someone => {
   const { uid, couple } = session.state;
   const d = couple ? store.get<'person'>(`person:${couple.them}`)?.d : undefined;
   const nick = uid ? store.get<'nick'>(`nick:${uid}`)?.d.name : undefined;
-  return { uid: couple?.them, name: nick || d?.name || AMORE, look: d?.look ?? DEFAULT_THEM, birthday: d?.birthday, here: !!couple };
+  return { uid: couple?.them, name: nick || d?.name || AMORE, look: d?.look ?? DEFAULT_THEM, face: d?.face, birthday: d?.birthday, here: !!couple };
 };
 
 export function useMe(): Someone {
   const { uid } = useSession();
   const d = useDoc('person', uid && `person:${uid}`)?.d;
-  return useMemo(() => ({ uid, name: d?.name || 'You', look: d?.look ?? DEFAULT_ME, birthday: d?.birthday, here: true }), [d, uid]);
+  return useMemo(() => ({ uid, name: d?.name || 'You', look: d?.look ?? DEFAULT_ME, face: d?.face, birthday: d?.birthday, here: true }), [d, uid]);
 }
 
 /** Your person. Their own name once they join, or whatever you call them. */
@@ -79,9 +81,17 @@ export function useThem(): Someone {
   const d = useDoc('person', couple && `person:${couple.them}`)?.d;
   const nick = useDoc('nick', uid && `nick:${uid}`)?.d.name;
   return useMemo(
-    () => ({ uid: couple?.them, name: nick || d?.name || AMORE, look: d?.look ?? DEFAULT_THEM, birthday: d?.birthday, here: !!couple }),
+    () => ({ uid: couple?.them, name: nick || d?.name || AMORE, look: d?.look ?? DEFAULT_THEM, face: d?.face, birthday: d?.birthday, here: !!couple }),
     [couple, d, nick],
   );
+}
+
+/** Rewrites my page. Whatever is not named stays. */
+export function setMe(patch: Partial<Doc<'person'>['d']>) {
+  const { uid } = session.state;
+  if (!uid) return;
+  const old = store.get<'person'>(`person:${uid}`)?.d;
+  store.put('person', { name: '', look: DEFAULT_ME, ...old, ...patch }, { id: `person:${uid}` });
 }
 
 export const useHome = () => useDoc('home', 'home')?.d;
@@ -135,8 +145,8 @@ export function identity(): PiazzaIdentity {
   const them = couple && store.get<'person'>(`person:${couple.them}`)?.d;
   // Same order on both phones, so the couple's name never flips around.
   const pair = [
-    { uid, name: me?.name ?? '', look: me?.look ?? DEFAULT_ME },
-    { uid: couple?.them ?? '', name: them?.name ?? '', look: them?.look ?? DEFAULT_THEM },
+    { uid, name: me?.name ?? '', look: inPublic(uid, me?.look ?? DEFAULT_ME, me?.face) },
+    { uid: couple?.them ?? '', name: them?.name ?? '', look: inPublic(couple?.them ?? '', them?.look ?? DEFAULT_THEM, them?.face) },
   ].sort((a, b) => (a.uid < b.uid ? -1 : 1));
   return { uid, couple: couple?.id ?? '', who: me?.name ?? '', look: me?.look ?? DEFAULT_ME, name: pair.map((p) => p.name).filter(Boolean).join(' & '), looks: pair.map((p) => p.look) };
 }
@@ -150,6 +160,6 @@ export function piazza(): PiazzaApi | undefined {
 }
 export const outbox = new Outbox(kv, files, piazza, () => session.state.couple?.id ?? '');
 export const useOutbox = () => useSyncExternalStore(outbox.subscribe, outbox.list, outbox.list);
-session.beforeSweep = async (couple) => {
-  if (cloud) await (piazzaReal ??= new Piazza(cloud.fs, files, identity)).sweep(couple);
+session.takeDown = async (couple) => {
+  if (cloud) await (piazzaReal ??= new Piazza(cloud.fs, files, identity)).takeDown(couple);
 };

@@ -29,6 +29,8 @@ export function shuffled<T>(list: readonly T[], seed: number): T[] {
 export interface End {
   won?: Uid;
   tie?: 1;
+  /** Seconds it took, where somebody looked at a clock. */
+  score?: number;
 }
 export interface Table<M> {
   turn: Uid;
@@ -78,7 +80,7 @@ export class Quilt implements Table<number> {
   }
 }
 
-/* ------------------------------------------------------------ four pompoms */
+/* ------------------------------------------------------------ four in a row */
 
 export const [COLS, ROWS] = [7, 6];
 export class Four implements Table<number> {
@@ -139,18 +141,23 @@ export class Pairs implements Table<[number, number]> {
 
 /* ---------------------------------------------------------- draw and guess */
 
-/** Words are compared the way a kind person would: no capitals, no accents, no "a" in front, one slip of the finger. */
+/**
+ * Is it that word? Capitals, accents, a small word in front and one or many do not matter, and two
+ * letters in the wrong order or one doubled are a slip of the finger. But a horse is not a house: whoever is one
+ * letter off is told that they are close (games/scribble.ts). Only in a long word one is forgiven.
+ */
 export function sameWord(guess: string, word: string): boolean {
-  const plain = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/^(an?|the|il|la|un|una)\s+/, '').replace(/[^a-z0-9]/g, '');
+  const plain = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/^(an?|the|my|some|il|la|un|una)\s+/, '').replace(/[^a-z0-9]/g, '');
   const [a, b] = [plain(guess), plain(word)];
   if (!a) return false;
-  if (a === b || a === `${b}s` || `${a}s` === b) return true;
-  if (b.length < 5 || Math.abs(a.length - b.length) > 1) return false;
-  // One letter wrong, missing, too many, or two swapped.
+  const once = (x: string) => x.replace(/(.)\1+/g, '$1');
+  if (a === b || a === `${b}s` || `${a}s` === b || once(a) === once(b)) return true;
   let i = 0;
   while (i < a.length && a[i] === b[i]) i++;
-  const rest = (x: string, y: string) => x === y;
-  return rest(a.slice(i + 1), b.slice(i + 1)) || rest(a.slice(i), b.slice(i + 1)) || rest(a.slice(i + 1), b.slice(i)) || (a[i] === b[i + 1] && a[i + 1] === b[i] && rest(a.slice(i + 2), b.slice(i + 2)));
+  // Two swapped.
+  if (b.length > 3 && a.length === b.length && a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2)) return true;
+  // One letter wrong, missing or too many.
+  return b.length > 7 && (a.slice(i + 1) === b.slice(i + 1) || a.slice(i) === b.slice(i + 1) || a.slice(i + 1) === b.slice(i));
 }
 
 /* --------------------------------------------------- how well do you know me */
@@ -163,6 +170,56 @@ export interface Known {
 }
 /** How often I was right about you. */
 export const knows = (mine: Known, theirs: Known) => mine.you.filter((v, i) => v === theirs.me[i]).length;
+
+/* ----------------------------------------------------------- one more scoop */
+
+/** Each of you has three cones, whenever you like. The highest one counts. */
+export const CONES = 3;
+export interface Cones {
+  tries: number[];
+}
+export const highest = (c: Cones | undefined) => Math.max(0, ...(c?.tries ?? []));
+/** How a scoop comes to lie: `off` is how far beside the one below it, in its own radius. */
+export const landing = (off: number): 'perfect' | 'on' | 'miss' => {
+  'worklet';
+  const d = Math.abs(off);
+  return d < 0.15 ? 'perfect' : d < 0.96 ? 'on' : 'miss';
+};
+
+/* ------------------------------------------------------------ a word for you */
+
+export const GUESSES = 6;
+export const [SHORTEST, LONGEST] = [3, 8];
+/** What each of you keeps: the word hidden for the other, and the own tries at theirs. */
+export interface Hidden {
+  word: string;
+  hint?: string;
+  tries: string[];
+}
+/** Only the letters, all of them large. "Mein Schatz" may be said, and is one word then. */
+export const lettersOf = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z]/g, '');
+/** In the right place, somewhere else in the word, or not in it. A letter counts only as often as it is there. */
+export type Mark = 'here' | 'there' | 'no';
+export function marksOf(guess: string, word: string): Mark[] {
+  const left = new Map<string, number>();
+  const out: Mark[] = Array.from(guess, (c, i) => {
+    if (word[i] === c) return 'here';
+    if (word[i]) left.set(word[i], (left.get(word[i]) ?? 0) + 1);
+    return 'no';
+  });
+  Array.from(guess, (c, i) => {
+    const n = left.get(c) ?? 0;
+    if (out[i] !== 'no' || !n) return;
+    out[i] = 'there';
+    left.set(c, n - 1);
+  });
+  return out;
+}
+/** How many tries it took. One more than there are if it was not found, nothing while still guessing. */
+export function needed(tries: readonly string[], word: string): number | undefined {
+  const i = tries.indexOf(word);
+  return i >= 0 ? i + 1 : tries.length >= GUESSES ? GUESSES + 1 : undefined;
+}
 
 /** Builds the board from its moves. A move that breaks the rules, or came twice, is passed over. */
 export function replay<M, T extends Table<M>>(table: T, moves: { by: Uid; v: M }[]): T {

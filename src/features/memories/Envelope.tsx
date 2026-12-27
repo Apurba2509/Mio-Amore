@@ -47,11 +47,18 @@ export function Wax({ size, seal }: { size: number; seal: number }) {
   );
 }
 
+/** What is written on a letter, seen from too far away to read it. */
+export const Lines = () => [0.2, 0.36, 0.52].map((y) => <View key={y} style={{ position: 'absolute', left: '9%', right: y > 0.5 ? '42%' : '12%', top: `${y * 100}%`, height: 1.4, backgroundColor: '#C9B49E' }} />);
+
+/** Where the letter lies in its envelope, in parts of the envelope, when it is `out` so far. */
+export const letterIn = (w: number, h: number, out: number) => ({ x: w * 0.05, y: h * (0.07 - out * 0.86), w: w * 0.9, h: h * 0.9 });
+
 /**
- * `open` 0 sealed, 1 the flap is up. The letter inside rises with `out`.
+ * `open` 0 sealed, 1 the flap is up. The letter inside rises with `out`, and with `fall` the
+ * envelope sinks away and leaves the letter where it is.
  * Without shared values it simply lies there, sealed or opened.
  */
-export function Envelope({ width, paper, seal, opened, open, out, children }: { width: number; paper: number; seal: number; opened?: boolean; open?: SharedValue<number>; out?: SharedValue<number>; /** What looks out of it. */ children?: ReactNode }) {
+export function Envelope({ width, paper, seal, opened, open, out, fall, children }: { width: number; paper: number; seal: number; opened?: boolean; open?: SharedValue<number>; out?: SharedValue<number>; fall?: SharedValue<number>; /** What looks out of it. */ children?: ReactNode }) {
   const t = usePaper();
   const c = t[PAPERS[paper % PAPERS.length]];
   const h = Math.round(width * 0.66);
@@ -59,23 +66,31 @@ export function Envelope({ width, paper, seal, opened, open, out, children }: { 
   useEffect(() => none.set(opened ? 1 : 0), [none, opened]);
   const p = open ?? none;
   const flap = `M0 0H${width}L${width * 0.55} ${h * 0.56}Q${width / 2} ${h * 0.62} ${width * 0.45} ${h * 0.56}Z`;
-  const up = useAnimatedStyle(() => ({ zIndex: p.get() > 0.5 ? 0 : 3, transform: [{ perspective: 900 }, { rotateX: `${p.get() * 180}deg` }] }));
+  const at = letterIn(width, h, 0);
+  const up = useAnimatedStyle(() => {
+    const f = fall ? fall.get() : 0;
+    return { zIndex: p.get() > 0.5 ? 0 : 3, opacity: 1 - f, transform: [{ translateY: f * h * 0.8 }, { perspective: 900 }, { rotateX: `${p.get() * 180}deg` }] };
+  });
+  const sink = useAnimatedStyle(() => {
+    const f = fall ? fall.get() : 0;
+    return { opacity: 1 - f, transform: [{ translateY: f * h * 0.8 }] };
+  });
   const wax = useAnimatedStyle(() => ({ opacity: interpolate(p.get(), [0, 0.12], [1, 0], 'clamp'), transform: [{ scale: interpolate(p.get(), [0, 0.12], [1, 1.25], 'clamp') }] }));
   const letter = useAnimatedStyle(() => ({ opacity: p.get() > 0.04 ? 1 : 0, transform: [{ translateY: -(out ? out.get() : p.get() * 0.22) * h * 0.86 }] }));
   const shade = `rgba(${t.shade},${t.night ? 0.42 : 0.2})`;
   return (
     <View style={{ width, height: h }}>
-      <View style={[s.abs, { width, height: h, backgroundColor: c.line, borderRadius: 3, boxShadow: `0px 4px 10px ${shade}` }]} />
+      <Animated.View style={[s.abs, { width, height: h, backgroundColor: c.line, borderRadius: 3, boxShadow: `0px 4px 10px ${shade}` }, sink]} />
       <Animated.View style={[s.abs, s.flap, up]}>
         <Svg width={width} height={h * 0.64}>
           <Path d={flap} fill={c.bg} stroke={c.line} strokeWidth={1.4} />
         </Svg>
       </Animated.View>
-      <Animated.View style={[s.letter, { left: width * 0.05, width: width * 0.9, height: h * 0.9, top: h * 0.07, backgroundColor: '#FFFBF2' }, letter]}>
-        {[0.2, 0.36, 0.52].map((y) => <View key={y} style={{ position: 'absolute', left: '9%', right: y > 0.5 ? '42%' : '12%', top: `${y * 100}%`, height: 1.4, backgroundColor: '#C9B49E' }} />)}
+      <Animated.View style={[s.letter, { left: at.x, width: at.w, height: at.h, top: at.y, backgroundColor: t.cream.bg }, letter]}>
+        <Lines />
         {children}
       </Animated.View>
-      <View style={[s.abs, s.front]}>
+      <Animated.View style={[s.abs, s.front, sink]}>
         <Svg width={width} height={h}>
           <Path d={`M0 4L${width * 0.46} ${h * 0.56}Q${width / 2} ${h * 0.6} ${width * 0.54} ${h * 0.56}L${width} 4V${h - 3}Q${width} ${h} ${width - 3} ${h}H3Q0 ${h} 0 ${h - 3}Z`} fill={c.bg} />
           <Path d={`M2 ${h - 2}L${width * 0.42} ${h * 0.54}M${width - 2} ${h - 2}L${width * 0.58} ${h * 0.54}`} stroke={c.line} strokeWidth={1.4} />
@@ -83,7 +98,7 @@ export function Envelope({ width, paper, seal, opened, open, out, children }: { 
         <View style={[StyleSheet.absoluteFill, s.under]}>
           <Fibre card strength={0.6} />
         </View>
-      </View>
+      </Animated.View>
       <Animated.View style={[s.wax, { left: width / 2 - width * 0.13, top: h * 0.56 - width * 0.13 }, wax]}>
         <Wax size={width * 0.26} seal={seal} />
       </Animated.View>
