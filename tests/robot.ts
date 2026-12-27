@@ -24,6 +24,13 @@
  *   curl "localhost:8097/note?t=soup in the blue pot"   a note on your home screen; without t a drawing
  *   curl "localhost:8097/game?g=four"       starts a game, and from then on plays along
  *   curl "localhost:8097/reason?t=your laugh", "wish?t=...", "answer?t=..."
+ *
+ * With --answers it answers messages and kisses by itself, after ten seconds, and comes along to games.
+ *
+ * With --real it talks to the real Firebase project from .env, to try the app on a real phone. That
+ * makes a real account, so only do it if the owner of the project has asked for it, with a password of its own
+ * (ROBOT_PASSWORD, never one that stands in this repository), and take it away again at the end:
+ *   curl "localhost:8097/erase"
  */
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -31,6 +38,7 @@ import { createServer } from 'node:http';
 import { questionFor } from '@/content/questions';
 import { Piazza } from '@/data/piazza';
 import type { Doc, TouchKind } from '@/data/types';
+import { knocker } from '@/features/out/push';
 import * as write from '@/games/moves';
 import { Four, KNOW, Pairs, Quilt, replay, sameWord } from '@/games/rules';
 import { ROUND } from '@/games/scribble';
@@ -38,9 +46,17 @@ import { sheetOf } from '@/games/table';
 import { addDays, dayOf } from '@/lib/dates';
 import { pack } from '@/lib/ink';
 
-import { couple, signedIn, signedUp } from './helpers';
+import { couple, outside, signedIn, signedUp } from './helpers';
 
-const name = process.argv[2] ?? 'Mia';
+const real = process.argv.includes('--real');
+const [name = 'Mia', before] = process.argv.slice(2).filter((x) => !x.startsWith('--'));
+const password = process.env.ROBOT_PASSWORD;
+if (real) {
+  if (!password || password.length < 12) throw new Error('A real account needs a password of its own: ROBOT_PASSWORD');
+  const env = Object.fromEntries(readFileSync('.env', 'utf8').split(/\r?\n/).filter((l) => /^[A-Z_]+=./.test(l)).map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1).trim()]));
+  const [projectId, apiKey, appId, authDomain] = ['PROJECT_ID', 'API_KEY', 'APP_ID', 'AUTH_DOMAIN'].map((k) => env[`EXPO_PUBLIC_FIREBASE_${k}`]);
+  outside.project = { projectId, apiKey, appId, authDomain };
+}
 
 /** Two hearts, as a finger would draw them. */
 const around = (cx: number, cy: number, r: number) => Array.from({ length: 41 }, (_, i) => {
@@ -137,13 +153,41 @@ function playAlong(p: Phone) {
 
 async function main() {
   // With an email it is the same person as last time, and still your partner.
-  const before = process.argv[3];
-  const p = before ? await signedIn(name, before) : await signedUp(name);
+  const p = before ? await signedIn(name, before, password) : await signedUp(name, password);
+  // Taking the account away takes back what it said on the square as well.
+  p.session.takeDown = (id) => new Piazza(p.fs, p.files, () => ({ uid: p.session.state.uid!, couple: p.session.state.couple?.id ?? '', who: name, name, look: { coat: 'honey', wear: 'bow', dye: 'cherry' }, looks: [] })).takeDown(id);
+  // Knocks on the other phone, as the app does (features/out/wake.ts).
+  p.store.onLocal(knocker({
+    address: () => (p.session.state.couple && !p.live.online ? p.live.theirs?.push : undefined),
+    sent: async () => {
+      for (let i = 0; i < 20; i++) {
+        if (!p.store.dirtyDocs((d) => !d.me).length) return true;
+        await new Promise((ok) => setTimeout(ok, 500));
+      }
+      return false;
+    },
+    post: async (url, body) => {
+      const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body });
+      console.log('knocked:', r.status, (await r.text()).slice(0, 200));
+    },
+  }));
   if (!before) p.store.put('person', { name, look: { coat: 'honey', wear: 'bow', dye: 'cherry' }, birthday: '2004-02-06' }, { id: `person:${p.session.state.uid}` });
   p.store.onRemote((docs) => docs.forEach((d) => console.log('came:', d.k, JSON.stringify(d.d).slice(0, 160))));
   p.session.onPaired(() => console.log('we are a couple'));
+  // Answers by itself after ten seconds: time enough to close the app, and then to hear it ring.
+  if (process.argv.includes('--answers')) {
+    const words = ['i heard you', 'say that again, i was smiling', 'soup is on the stove', 'yes. obviously yes.', 'look out of the window, the moon', 'i am still here', 'tell me more', 'that made my evening'];
+    let nth = 0;
+    const said = new Set<string>();
+    p.store.onRemote((docs) => docs.forEach((d) => {
+      if (d.by === p.session.state.uid || d.gone || said.has(d.id) || (d.k !== 'msg' && d.k !== 'touch') || Date.now() - d.at > 10 * 60_000) return;
+      said.add(d.id);
+      if (d.k === 'msg') setTimeout(() => p.live.set({ typing: Date.now() }, true), 6500);
+      setTimeout(() => (d.k === 'msg' ? p.store.put('msg', { t: 'text', text: words[nth++ % words.length] }) : p.store.put('touch', { k: (d.d as { k: TouchKind }).k, n: 1 })), 10_000);
+    }));
+  }
   // Thinks for a moment, like a person.
-  let follow = false;
+  let follow = process.argv.includes('--answers');
   setInterval(() => {
     if (!p.session.state.couple) return;
     if (follow && p.live.theirs?.at !== p.live.mine.at) p.live.set({ on: true, at: p.live.theirs?.at }, true);
@@ -236,6 +280,10 @@ async function main() {
       return { g: g.d.g, stake: g.d.stake, over: g.d.over, yours: t && !t.over && t.turn !== p.session.state.uid, cols: (t as Four | undefined)?.cols, sewn: [...((t as Quilt | undefined)?.sewn?.keys() ?? [])], cards: (t as Pairs | undefined)?.cards, found: (t as Pairs | undefined)?.found, moves: moves.length };
     },
     code: () => p.session.state.code,
+    // Away for good: the account, everything in it, and the couple.
+    erase: () => p.session.erase(p.password).then(() => 'gone'),
+    // Is the other phone looking at the app, and may it be knocked on?
+    door: () => ({ here: p.live.online, seen: p.live.theirs?.seen, door: p.live.theirs?.push ? `${p.live.theirs.push.os}, ${p.live.theirs.push.to.slice(0, 18)}…` : 'no address yet' }),
     seen: () => p.store.everything().filter((d) => d.by !== p.session.state.uid).map((d) => [d.k, d.d]),
     live: () => p.live.theirs,
   };

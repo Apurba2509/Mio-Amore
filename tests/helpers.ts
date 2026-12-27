@@ -1,6 +1,6 @@
 import { webcrypto } from 'node:crypto';
 
-import { deleteApp, type FirebaseApp, initializeApp } from 'firebase/app';
+import { deleteApp, type FirebaseApp, type FirebaseOptions, initializeApp } from 'firebase/app';
 import { connectAuthEmulator, initializeAuth, inMemoryPersistence } from 'firebase/auth';
 import { connectFirestoreEmulator, getFirestore, setLogLevel } from 'firebase/firestore';
 
@@ -71,15 +71,20 @@ export function assertPhoneConnection() {
   if ((process as unknown as { moduleLoadList?: string[] }).moduleLoadList?.includes('NativeModule http2')) throw new Error('usesGrpc: the cloud tests must run with --import ./tests/browser.ts');
 }
 
+/** The tests only ever talk to the local Firebase. `robot.ts --real` puts the real project in here, and nothing else may. */
+export const outside: { project?: FirebaseOptions } = {};
+
 let n = 0;
 /** A phone: its own login, its own storage, nothing shared with the others. */
 export function phone(label = 'phone') {
   setLogLevel('silent');
-  const app = initializeApp({ projectId: 'demo-mio-amore', apiKey: 'demo' }, `${label}-${process.pid}-${n++}`);
+  const app = initializeApp(outside.project ?? { projectId: 'demo-mio-amore', apiKey: 'demo' }, `${label}-${process.pid}-${n++}`);
   const auth = initializeAuth(app, { persistence: inMemoryPersistence });
-  connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
   const fs = getFirestore(app);
-  connectFirestoreEmulator(fs, '127.0.0.1', 8080);
+  if (!outside.project) {
+    connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+    connectFirestoreEmulator(fs, '127.0.0.1', 8080);
+  }
   const kv = new MemKv();
   const files = new MemFiles();
   const secrets = new MemSecrets();
@@ -94,13 +99,16 @@ export function phone(label = 'phone') {
 }
 export type Phone = ReturnType<typeof phone>;
 
+/** What the invented people of the tests sign in with, on a server that lives for a minute on this computer. No real account has it. */
+export const MADE_UP = ['gelato for two', 'a small sentence', 'another sentence', 'brand new words', 'another one 99', 'new one 1234'] as const;
+
 export const LOOK: Look = { coat: 'cocoa', wear: 'none', dye: 'marina' };
 let mail = 0;
 /** Different for every run: the local server remembers people until it is restarted. */
 const run = Math.random().toString(36).slice(2, 9);
 export const email = (who: string) => `${who}.${run}.${mail++}@example.com`;
 
-export async function signedUp(name: string, password = 'gelato for two') {
+export async function signedUp(name: string, password: string = MADE_UP[0]) {
   const p = phone(name);
   const address = email(name);
   await p.session.boot();
@@ -109,7 +117,7 @@ export async function signedUp(name: string, password = 'gelato for two') {
 }
 
 /** Somebody who has been here before, on a new phone. */
-export async function signedIn(name: string, address: string, password = 'gelato for two') {
+export async function signedIn(name: string, address: string, password: string = MADE_UP[0]) {
   const p = phone(name);
   await p.session.boot();
   await p.session.signIn(address, password);

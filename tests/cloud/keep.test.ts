@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 
-import { phone, switchOff, until } from '../helpers';
+import { MADE_UP, phone, switchOff, until } from '../helpers';
 
 after(async () => {
   await switchOff();
@@ -25,7 +25,7 @@ test('what I made before signing up moves with me, and reaches my person when th
   const pic = await A.blobs.put(new Uint8Array(2000).fill(7), 'jpg');
   A.store.put('memory', { title: 'us', day: '2026-12-01', photos: [{ blob: pic, w: 10, h: 10 }], tape: 0 }, { id: 'pic' });
 
-  await A.session.keep(mail('ada'), 'a small sentence');
+  await A.session.keep(mail('ada'), MADE_UP[1]);
   const uid = A.session.state.uid!;
   assert.notEqual(uid, old);
   assert.equal(A.session.state.local, false);
@@ -35,7 +35,7 @@ test('what I made before signing up moves with me, and reaches my person when th
   assert.ok(A.session.state.code, 'a code is waiting');
 
   await B.session.boot();
-  await B.session.signUp({ name: 'Bo', email: mail('bo'), password: 'another sentence', look });
+  await B.session.signUp({ name: 'Bo', email: mail('bo'), password: MADE_UP[2], look });
   await B.session.join(await B.session.readCode(A.session.state.code!));
   await until(() => !!B.store.get('trip') && !!B.store.get(`answer:q1:${uid}`) && !!B.store.get('pic'), 'everything arrives');
   assert.equal(B.store.get('ring'), undefined, 'a secret stays a secret');
@@ -57,27 +57,27 @@ test('signing up again after being cut off half way finishes it, and a real acco
   A.session['writeVault'] = async () => {
     throw Object.assign(new Error('gone'), { code: 'unavailable' });
   };
-  await assert.rejects(A.session.keep(email, 'a small sentence'), (e: { what?: string }) => e.what === 'offline');
+  await assert.rejects(A.session.keep(email, MADE_UP[1]), (e: { what?: string }) => e.what === 'offline');
   assert.equal(A.session.state.local, true, 'nothing changed on the phone');
   A.session['writeVault'] = write;
-  await A.session.keep(email, 'a small sentence');
+  await A.session.keep(email, MADE_UP[1]);
   assert.equal(A.session.state.local, false);
   assert.equal(A.store.list('person').length, 1);
 
   const C = phone('c');
   await C.session.boot();
-  await assert.rejects(C.session.signUp({ name: 'Cy', email, password: 'a small sentence', look }), (e: { what?: string }) => e.what === 'email-used');
+  await assert.rejects(C.session.signUp({ name: 'Cy', email, password: MADE_UP[1], look }), (e: { what?: string }) => e.what === 'email-used');
   assert.equal(C.session.state.status, 'out');
 });
 
 test('a phone that was switched off while its code was used still celebrates', async () => {
   const [A, B] = [phone('a'), phone('b')];
   await A.session.boot();
-  await A.session.signUp({ name: 'Ada', email: mail('ada'), password: 'a small sentence', look });
+  await A.session.signUp({ name: 'Ada', email: mail('ada'), password: MADE_UP[1], look });
   const code = A.session.state.code!;
   A.session['disconnect']();
   await B.session.boot();
-  await B.session.signUp({ name: 'Bo', email: mail('bo'), password: 'another sentence', look });
+  await B.session.signUp({ name: 'Bo', email: mail('bo'), password: MADE_UP[2], look });
   await B.session.join(await B.session.readCode(code));
   let glad = 0;
   A.session.onPaired(() => glad++);

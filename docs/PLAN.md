@@ -49,7 +49,8 @@ accounts), **seen in the browser**, **tested** (automatic tests only), **built**
 4. Everything that needs an account or money: docs/SETUP.md.
 
 To try two people on one computer: `tests/robot.ts` is a second person made of code. It
-also plays every game, draws and guesses.
+also plays every game, draws and guesses. With `--real --answers` it is the partner of a real
+phone, on the real server (read the top of that file first: it makes a real account).
 
 ## How it must feel
 

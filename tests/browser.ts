@@ -6,10 +6,11 @@
  */
 import { registerHooks } from 'node:module';
 
-// Node wants a Set here although its types say array.
-const browser = new Set(['browser', 'import', 'module', 'default']) as unknown as string[];
+const browser = ['browser', 'import', 'module', 'default'];
+/** Older versions of Node hand over a Set here and want one back (22.17 does), newer ones an array, as their types say (22.24). */
+const alike = (theirs: unknown) => (Array.isArray(theirs) ? browser : new Set(browser)) as string[];
 registerHooks({
-  resolve: (name, context, next) => (/^@?firebase(\/|$)/.test(name) ? next(name, { ...context, conditions: browser }) : next(name, context)),
+  resolve: (name, context, next) => (/^@?firebase(\/|$)/.test(name) ? next(name, { ...context, conditions: alike(context.conditions) }) : next(name, context)),
 });
 
 type Handler = ((e?: unknown) => void) | null;

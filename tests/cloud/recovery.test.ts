@@ -6,7 +6,7 @@ import { signInWithEmailAndPassword, updatePassword } from 'firebase/auth';
 import { passwordKeys } from '@/data/crypto';
 import { Trouble } from '@/data/session';
 
-import { couple, phone, signedIn, switchOff, until, wait } from '../helpers';
+import { couple, MADE_UP, phone, signedIn, switchOff, until, wait } from '../helpers';
 
 afterEach(switchOff);
 after(() => setTimeout(() => process.exit(), 50));
@@ -72,11 +72,11 @@ test('forgotten password on a new phone: the other person hands the key back', a
   B.store.put('msg', { t: 'text', text: 'from before' }, { id: 'old' });
   await until(() => !!A.store.get('old'), 'exchanged');
   await A.session['disconnect']();
-  await emailedReset(A.email, A.password, 'brand new words');
+  await emailedReset(A.email, A.password, MADE_UP[3]);
 
   const N = phone('new');
   await N.session.boot();
-  await N.session.signIn(A.email, 'brand new words');
+  await N.session.signIn(A.email, MADE_UP[3]);
   assert.equal(N.session.state.handoffWaiting, true);
   await until(() => B.session.state.handoffAsked === true, 'they are asked, not told');
   assert.equal(N.store.get('old'), undefined, 'nothing opens until a person says yes');
@@ -91,7 +91,7 @@ test('forgotten password on a new phone: the other person hands the key back', a
   // The reset password now works like any other, on yet another phone.
   const M = phone('later');
   await M.session.boot();
-  await M.session.signIn(A.email, 'brand new words');
+  await M.session.signIn(A.email, MADE_UP[3]);
   assert.equal(M.session.state.handoffWaiting, false);
 });
 
@@ -100,11 +100,11 @@ test('forgotten password with a recovery code: nobody else is needed', async () 
   A.store.put('nick', { name: 'rajnigandha' }, { id: 'mine', me: true });
   await until(() => !A.store.dirtyDocs(() => true).length, 'sent');
   const code = A.session.recoveryCode();
-  await emailedReset(A.email, A.password, 'another one 99');
+  await emailedReset(A.email, A.password, MADE_UP[4]);
 
   const N = phone('new');
   await N.session.boot();
-  await N.session.signIn(A.email, 'another one 99', undefined, async () => code.toLowerCase());
+  await N.session.signIn(A.email, MADE_UP[4], undefined, async () => code.toLowerCase());
   await until(() => N.store.get<'nick'>('mine')?.d.name === 'rajnigandha', 'even my private things');
   assert.ok(!B.session.state.handoffAsked);
 });
@@ -113,10 +113,10 @@ test('changing the password keeps everything', async () => {
   const [A] = await couple();
   A.store.put('msg', { t: 'text', text: 'keep me' }, { id: 'keep' });
   await until(() => !A.store.dirtyDocs(() => true).length, 'sent');
-  await A.session.changePassword(A.password, 'new password 1');
+  await A.session.changePassword(A.password, MADE_UP[5]);
   const N = phone('new');
   await N.session.boot();
   await assert.rejects(N.session.signIn(A.email, A.password));
-  await N.session.signIn(A.email, 'new password 1');
+  await N.session.signIn(A.email, MADE_UP[5]);
   await until(() => !!N.store.get('keep'), 'still there');
 });
