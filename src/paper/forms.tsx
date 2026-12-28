@@ -30,6 +30,15 @@ type Plain = Omit<TextInputProps, 'defaultValue' | 'onChange' | 'onSubmitEditing
 };
 
 /**
+ * How tall a field is with nothing in it. Android measures a field again when somebody types, but not when
+ * we empty it ourselves. After a long message the strip to write on stayed as tall as the message had been.
+ */
+function bare(style: TextInputProps['style'], scale: number) {
+  const { fontSize = 14, lineHeight = fontSize * 1.3, padding = 0, paddingVertical = padding, paddingTop = paddingVertical, paddingBottom = paddingVertical } = StyleSheet.flatten(style) ?? {};
+  return Math.ceil(Number(paddingTop) + Number(paddingBottom) + lineHeight * scale);
+}
+
+/**
  * A text field without any looks. It keeps its text itself, and only tells us about it. If JavaScript
  * writes back every letter it hears, it is a step behind whenever the phone is busy, and then letters
  * get lost or change places. In a password nobody would even see it. So it only writes when somebody
@@ -55,6 +64,8 @@ export function PlainField({ value = '', onChangeText, onEnter, give, ref, ...p 
     wrote(k, value);
     setPage({ text: value, ours: true });
   }, [value]);
+  const { fontScale } = useWindowDimensions();
+  const low = p.multiline && Platform.OS !== 'web' && page.ours && !page.text ? bare(p.style, Math.min(fontScale, p.maxFontSizeMultiplier || 9)) : undefined;
   const mine = useRef<Input>(null);
   useImperativeHandle(ref, () => mine.current!);
   useLayoutEffect(() => {
@@ -89,6 +100,7 @@ export function PlainField({ value = '', onChangeText, onEnter, give, ref, ...p 
     <TextInput
       ref={mine}
       {...p}
+      style={low ? [p.style, { maxHeight: low }] : p.style}
       {...(Platform.OS === 'web' ? { value } : { value: page.ours ? page.text : undefined, defaultValue: page.text })}
       onChange={(e) => hear(e.nativeEvent.text, e.timeStamp)}
       onSubmitEditing={onEnter && ((e) => hand(onEnter, meant(own.current, e.nativeEvent.text, e.timeStamp), e.nativeEvent.text))}

@@ -35,7 +35,7 @@ signature to commits. Shut the Android emulator down when you are done with it.
 | `src/scene` | The living harbour: light, sky, sea, otters, village |
 | `src/data` | Storage, sync, encryption, accounts, couple codes, surprises, the public feed and its outbox |
 | `src/content` | Words: 210 daily questions, 20 moods, letters to open when, games, little gestures |
-| `src/lib` | Small pure helpers: dates, distance, sunrise, street tiles (`mvt.ts`) and finding the way (`ways.ts`) |
+| `src/lib` | Opening pages (`enter.ts`) and small pure helpers: dates, distance, sunrise, street tiles (`mvt.ts`) and finding the way (`ways.ts`) |
 | `src/feel` | Vibration and sounds. Screens call `feel.kiss()`, never the raw APIs |
 | `src/theme` | Type and motion constants |
 | `modules` | Our own native code, Android only: `quick-key` (scrypt, so a password does not take ten seconds) and `home-screen` (our own widgets: read its README before touching it). After changing it, build again: `npm run build:android` |
@@ -82,6 +82,13 @@ is the switch. `Keep` is a felt keepsake. `Portrait` is an otter's face, and
 - A room is wrapped in `<Room>` (`features/Room.tsx`). While something lies over it, `useList`,
   `useDoc` and `useLive` keep quiet in there, and everything is read afresh when it is in front again.
   So never let something that has to happen in any case depend on a room being up to date.
+- The page of the chat is moved by `features/chat/Held.tsx` and by nothing else. No `scrollToEnd` in an
+  effect, however good the reason. And if you change how tall a message is (`Slip.tsx`), change `tallOf` in
+  `chat/rows.ts` with it: docs/ARCHITECTURE.md, "Chat", tells why.
+- Open a page with `enter()` from `@/lib/enter`, and the chat with `toChat()`. After three quick taps
+  `router.push` has opened three of them.
+- Never compare a time that came from the other phone with `Date.now()`. No two phones agree, and what
+  depends on it flickers or lies in the wrong order. Go by when you heard it.
 - What a list draws gets the same objects and the same functions as long as nothing about them has
   changed (`kept` in `chat/rows.ts`). One function that is new every time redraws every message.
 - Nothing is written to the disk letter by letter (`kv.set` waits for it). After a pause is enough.

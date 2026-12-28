@@ -1,7 +1,8 @@
 /** From the documents of a game to its board, and to whose turn it is. Pure: both phones come to the same answer by themselves. */
 import type { Doc, Uid } from '@/data/types';
 
-import { type Cones, CONES, type End, Four, type Hidden, highest, needed, Pairs, Quilt, replay, sameWord } from './rules';
+import { type Cones, CONES, type End, Four, type Hidden, highest, needed, Pairs, Quilt, replay } from './rules';
+import { heardAs } from './scribble';
 
 export type GameDoc = Doc<'game'>;
 
@@ -46,7 +47,7 @@ export function judged(g: GameDoc, moves: Doc<'move'>[], uid: Uid, them: Uid | u
   if (g.d.g === 'draw') {
     // Whatever a clock said on whichever phone: a right guess is a right guess.
     const word = (sheetOf(g, of)?.d.v as { word?: string } | undefined)?.word;
-    const right = word && of.find((m) => m.by !== g.d.setup.first && sameWord((m.d.v as { guess?: string }).guess ?? '', word));
+    const right = word && of.find((m) => m.by !== g.d.setup.first && heardAs((m.d.v as { guess?: string }).guess ?? '', word) === 'right');
     return right ? { won: right.by, ...((right.d.v as { score?: number }).score ? { score: (right.d.v as { score: number }).score } : {}) } : undefined;
   }
   if (g.d.g === 'word') {

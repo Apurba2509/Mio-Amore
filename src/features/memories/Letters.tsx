@@ -23,7 +23,8 @@ import { Envelope, letterIn, Lines, PAPERS, Wax, WAX } from './Envelope';
 
 const label = (w: LetterWhen) => (w.t === 'open' ? `when ${openWhen(w.tag)}` : w.t === 'day' ? `on ${shortDate(w.day)}` : '');
 
-export const Letters = memo(function Letters() {
+/** `mine`: only to read what is there. There is nobody one could write to. */
+export const Letters = memo(function Letters({ mine: solo }: { mine?: boolean }) {
   const { uid } = useSession();
   const them = useThem();
   const letters = useList('letter');
@@ -42,11 +43,12 @@ export const Letters = memo(function Letters() {
       }),
     ].sort((a, b) => Number(a.mine) - Number(b.mine) || Number(a.open) - Number(b.open) || b.at - a.at);
   }, [letters, opened, them.name, uid, waiting]);
+  if (solo && !list.length) return null;
   return (
     <View>
       <View style={s.head}>
         <Ink kind="h2">Letters</Ink>
-        <Stitched title="Write one" onPress={() => sheet.open(<WriteSheet />)} />
+        {solo ? null : <Stitched title="Write one" onPress={() => sheet.open(<WriteSheet />)} />}
       </View>
       {list.length ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.row}>

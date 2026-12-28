@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react';
 import { AppState, Linking } from 'react-native';
 import { KeyboardController } from 'react-native-keyboard-controller';
 
-import { AMORE, kv, outbox, session, themNow, useSession } from '@/data';
+import { AMORE, kv, outbox, session, themNow, useAlone, useSession } from '@/data';
 import { playAmore } from '@/demo/partner';
 import { openSquare } from '@/demo/square';
 import { ask, isOpen, sheet, slip } from '@/paper/Over';
@@ -12,6 +12,7 @@ import { isCovered } from '@/scene/clock';
 
 import { useArrivals } from './arrivals';
 import { developRest } from './chat/develop';
+import { toChat } from './chat/warm';
 import { forgetOutside } from './forget';
 import { useMissedLinks } from './links';
 import { stopIfOver } from './map/spots';
@@ -29,6 +30,8 @@ const askedToRing = () => {
 
 /** Where a question may come up by itself. */
 const ROOMS = ['/', '/together', '/memories', '/piazza'];
+/** Where somebody can be who has nobody: the first page, their account, and what they kept for themselves. */
+const SOLO = ['/', '/you', '/mine'];
 
 export function Life() {
   const path = usePathname();
@@ -44,6 +47,20 @@ export function Life() {
     if (!demo) return;
     const stop = [playAmore(), openSquare()];
     return () => stop.forEach((f) => f?.());
+  }, [demo]);
+  const alone = useAlone();
+  useEffect(() => {
+    if (alone && !SOLO.includes(path) && !path.startsWith('/lab')) router.dismissTo('/');
+  }, [alone, path]);
+  // Looked around long enough, or somebody has taken the seat in the meantime. What lies open belongs to the pretend couple.
+  const pretended = useRef(demo);
+  useEffect(() => {
+    if (pretended.current && !demo) {
+      void KeyboardController.dismiss();
+      sheet.close();
+      if (where.current !== '/') router.dismissTo('/');
+    }
+    pretended.current = demo;
   }, [demo]);
   // Posts and photos that did not get away last time.
   useEffect(() => {
@@ -132,7 +149,8 @@ export function Life() {
     const link = Linking.addEventListener('url', () => sheet.close());
     const tap = onTapped((url) => {
       sheet.close();
-      router.navigate(url as Href);
+      if (url.startsWith('/chat')) toChat(url as Href);
+      else router.navigate(url as Href);
     });
     return () => {
       link.remove();

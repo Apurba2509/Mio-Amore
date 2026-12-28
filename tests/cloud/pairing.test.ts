@@ -6,7 +6,7 @@ import { collection, disableNetwork, enableNetwork, getDocs, type Bytes } from '
 import { fromUtf8, prettyCode } from '@/data/crypto';
 import { Trouble } from '@/data/session';
 
-import { couple, phone, signedUp, switchOff, until, wait } from '../helpers';
+import { couple, phone, signedIn, signedUp, switchOff, until, wait } from '../helpers';
 
 afterEach(switchOff);
 after(() => setTimeout(() => process.exit(), 50));
@@ -150,4 +150,64 @@ test('a phone with no server still works on its own', async () => {
   assert.equal(s.state.local, true);
   p.store.put('letter', { to: 'you', title: 't', body: 'b', when: { t: 'now' }, paper: 0, seal: 0 }, { id: 'l' });
   assert.ok(p.store.get('l'));
+});
+
+/** What the pretend couple does, with one message in it. */
+const lookAround = (p: Awaited<ReturnType<typeof signedUp>>) => p.session.startDemo(async (store) => {
+  await store.open('preview', 'demo-me');
+  store.put('msg', { t: 'text', text: 'only pretending' }, { id: 'pretend' });
+  return { me: 'demo-me', them: 'demo-them' };
+});
+
+test('looking around with an account, and coming back: everything is as it was, and the code still works', async () => {
+  const A = await signedUp('Asha');
+  const { uid, code } = A.session.state;
+  await lookAround(A);
+  assert.deepEqual([A.session.state.demo, A.store.me], [true, 'demo-me']);
+  await A.session.endDemo();
+  const { demo, couple: us, uid: now, code: same } = A.session.state;
+  assert.deepEqual([demo, us, now, same], [false, undefined, uid, code]);
+  assert.equal(A.store.get<'person'>(`person:${uid}`)?.d.name, 'Asha');
+  assert.equal(A.store.get('pretend'), undefined);
+
+  const B = await signedUp('Dev');
+  await B.session.join(await B.session.readCode(code!));
+  await until(() => A.session.state.couple?.them === B.session.state.uid, 'and somebody comes');
+});
+
+test('somebody enters my code while I am only looking around: the pretending ends, and nothing of it comes along', async () => {
+  const [A, B] = [await signedUp('Asha'), await signedUp('Dev')];
+  const code = A.session.state.code!;
+  let celebrated = 0;
+  A.session.onPaired(() => celebrated++);
+  await lookAround(A);
+  await B.session.join(await B.session.readCode(code));
+  await until(() => celebrated === 1 && A.session.state.couple?.them === B.session.state.uid, 'I hear of it in there');
+  assert.deepEqual([A.session.state.demo, A.store.me], [false, A.session.state.uid]);
+
+  A.store.put('msg', { t: 'text', text: 'is it really you?' }, { id: 'real' });
+  await until(() => !!B.store.get('real'), 'and we talk');
+  await wait(400);
+  assert.deepEqual(B.store.list('msg').map((m) => m.id), ['real'], 'nobody ever hears what was said to the pretend partner');
+});
+
+test('signing in on another phone is not over before it knows who sits next to me', async () => {
+  const [A] = await couple();
+  const again = await signedIn('Asha', A.email);
+  assert.equal(again.session.state.couple?.id, A.session.state.couple!.id, 'or the page for those who have nobody would come up');
+  const S = await signedUp('Sol');
+  const alone = await signedIn('Sol', S.email);
+  assert.equal(alone.session.state.couple, undefined);
+});
+
+test('my code comes along to my next phone, and leaves with my account', async () => {
+  const A = await signedUp('Asha');
+  const { code } = A.session.state;
+  await until(() => !A.store.dirtyDocs(() => true).length, 'everything of mine is safe');
+  const next = await signedIn('Asha', A.email);
+  assert.equal(next.session.state.code, code, 'whoever has it can still use it');
+  const B = await signedUp('Dev');
+  assert.equal((await B.session.readCode(code!)).name, 'Asha');
+  await next.session.erase(A.password);
+  await assert.rejects(B.session.readCode(code!), (e: Trouble) => e.what === 'bad-code', 'nothing of me stays behind, not even that');
 });

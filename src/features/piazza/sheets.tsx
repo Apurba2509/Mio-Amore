@@ -1,5 +1,4 @@
 /** Everything that opens on the Piazza: our own page, a new post, what people say, looking for a couple, and the news. */
-import { router } from 'expo-router';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 
@@ -12,6 +11,7 @@ import { SQUARE } from '@/features/out/cards';
 import { choosePhotos, keepPicture } from '@/features/photos';
 import { feel } from '@/feel';
 import { ago, dayOf, longDate } from '@/lib/dates';
+import { enter } from '@/lib/enter';
 import { burst } from '@/paper/Burst';
 import { Face } from '@/paper/Face';
 import { Field, type Give, LetterPaper, Pick, Shake } from '@/paper/forms';
@@ -286,7 +286,7 @@ export function CoupleLine({ p, note, children, below }: { p: Profile; note?: st
   return (
     <View style={below ? undefined : s.said}>
       <View style={below ? undefined : s.fill}>
-        <Press label={`${p.name}, ${note ?? `@${p.handle}`}`} onPress={() => { sheet.close(); router.push(`/couple/${p.couple}`); }} style={s.said}>
+        <Press label={`${p.name}, ${note ?? `@${p.handle}`}`} onPress={() => { sheet.close(); enter(`/couple/${p.couple}`); }} style={s.said}>
           <Two profile={p} size={44} />
           <View style={s.fill}>
             <Ink kind="h3">{p.name}</Ink>
@@ -359,7 +359,7 @@ function NewsSheet({ list }: { list: Activity[] }) {
         </CoupleLine>
       ))}
       {list.filter((a) => a.k !== 'ask').map((a) => (
-        <Press key={a.id} label={`${a.who} ${SQUARE[a.k](a)}`} onPress={() => { sheet.close(); router.push(`/couple/${a.from}`); }} style={s.said}>
+        <Press key={a.id} label={`${a.who} ${SQUARE[a.k](a)}`} onPress={() => { sheet.close(); enter(`/couple/${a.from}`); }} style={s.said}>
           <Two profile={people.get(a.from) ?? { looks: a.looks }} size={38} />
           <View style={s.fill}>
             <Ink>

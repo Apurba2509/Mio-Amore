@@ -22,10 +22,10 @@ const String_ = Animated.createAnimatedComponent(Path);
 const TALL = 26;
 
 /** Where they are, in words. Never a red dot, never a reproach. */
-export function whereabouts(them: Someone, live: Pick<ReturnType<typeof useLive>, 'theirs' | 'online'>, now = Date.now()): { text: string; writing: boolean } {
-  const { theirs, online } = live;
+export function whereabouts(them: Someone, live: Pick<ReturnType<typeof useLive>, 'theirs' | 'online' | 'writing'>, now = Date.now()): { text: string; writing: boolean } {
+  const { theirs, online, writing } = live;
   if (!them.here) return { text: '', writing: false };
-  if (theirs?.typing && now - theirs.typing < 6500) return { text: 'is writing', writing: true };
+  if (writing) return { text: 'is writing', writing };
   if (online) return { text: 'here now', writing: false };
   if (!theirs?.seen) return { text: '', writing: false };
   const hour = new Date(now + ((theirs.tz ?? -new Date().getTimezoneOffset()) + new Date().getTimezoneOffset()) * 60_000).getHours();

@@ -1,5 +1,4 @@
 /** Things for two: games, the jar, the wishes, and everything you have told each other so far. */
-import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { memo, useMemo } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
@@ -14,10 +13,11 @@ import { Cover } from '@/features/together/Covers';
 import { Jar } from '@/features/together/Jar';
 import { Wishes } from '@/features/together/Wishes';
 import { feel } from '@/feel';
-import { goingOn } from '@/games/going';
+import { goingOn, whatNow } from '@/games/going';
 import { Owed } from '@/games/Stake';
 import { startGame } from '@/games/useGame';
 import { ago } from '@/lib/dates';
+import { enter } from '@/lib/enter';
 import { DOCK_H } from '@/paper/Dock';
 import { Fibre, Ink, Press, rest, usePaper } from '@/paper/kit';
 import { slip } from '@/paper/Over';
@@ -48,9 +48,10 @@ const Together = memo(function Together() {
   const begin = (id: GameId | 'touch') => {
     if (!them.here) return slip({ keep: 'cup', title: 'It takes two', body: `Bring ${them.name} here first.` });
     feel.paper();
-    if (id === 'touch') return router.push('/touch');
+    if (id === 'touch') return enter('/touch');
     const open = games.find((g) => !g.d.over && g.d.g === id);
-    router.push(`/play/${open?.id ?? startGame(id, uid)}`);
+    // Only the first tap may start one.
+    enter(() => `/play/${open?.id ?? startGame(id, uid)}`, `play ${id}`);
   };
   return (
     <View style={[s.fill, { backgroundColor: t.ground }]}>
@@ -62,10 +63,12 @@ const Together = memo(function Together() {
         </Ink>
         {going.length ? (
           <View style={s.going}>
-            {going.slice(0, 4).map(({ g, who, at }) => {
+            {going.slice(0, 4).map((x) => {
+              const { g, who, at } = x;
               const c = t[who === 'me' ? 'butter' : 'cream'];
+              const now = whatNow(x, moves, uid, them.name);
               return (
-                <Press key={g.id} label={`${gameOf(g.d.g)?.name}, ${who === 'me' ? 'your turn' : `${them.name}’s turn`}`} onPress={() => router.push(`/play/${g.id}`)} style={[s.table, { backgroundColor: c.bg }, rest(t, who === 'me' ? 2 : 1)]}>
+                <Press key={g.id} label={`${gameOf(g.d.g)?.name}. ${now}`} onPress={() => enter(`/play/${g.id}`)} style={[s.table, { backgroundColor: c.bg }, rest(t, who === 'me' ? 2 : 1)]}>
                   <View style={s.under}>
                     <Fibre card strength={0.8} />
                   </View>
@@ -75,7 +78,7 @@ const Together = memo(function Together() {
                       {gameOf(g.d.g)?.name}
                     </Ink>
                     <Ink kind="small" color={c.ink}>
-                      {who === 'me' ? 'Your turn' : `Waiting for ${them.name}`}{g.d.stake ? `, for ${g.d.stake}` : `, ${ago(at)}`}
+                      {now}{g.d.g === 'draw' ? '' : g.d.stake ? `, for ${g.d.stake}` : `, ${ago(at)}`}
                     </Ink>
                   </View>
                 </Press>

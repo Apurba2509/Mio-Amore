@@ -1,10 +1,11 @@
 /** From a pile of messages to a page. */
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import type { Doc } from '@/data/types';
 import { newestOf, wayOf } from '@/data/receipts';
-import { bigEmoji, gist, type Msg, rowsOf } from '@/features/chat/rows';
+import { bigEmoji, gist, kindOf, type Msg, rowsOf } from '@/features/chat/rows';
 
 const T = new Date(2026, 11, 26, 12).getTime();
 const min = 60_000;
@@ -78,4 +79,45 @@ test('an answer knows what it answers, also when that is gone', () => {
 test('up to three emoji are said large, words never are', () => {
   for (const yes of ['❤️', '😭😭😭', '👩‍❤️‍👨', '🇮🇳', '👍🏽 ', '🥹 🫶🏻']) assert.ok(bigEmoji(yes), yes);
   for (const no of ['', 'ok', '😭😭😭😭', 'hi ❤️', '12', '❤️ you']) assert.ok(!bigEmoji(no), no);
+});
+
+/** The phone all of this was measured on. */
+const SHEET = { wide: 448, scale: 1 };
+const kinds = (...msgs: Msg[]) => rowsOf({ msgs, me: 'me', get: (id) => msgs.find((m) => m.id === id) }).filter((r) => r.t === 'msg').map((r) => kindOf(r, SHEET));
+
+test('what is equally tall has the same name, whoever says it', () => {
+  const at = (n: number) => T + n * min;
+  const [a, b, c, d, e, f, g] = kinds(msg('a', 'me', at(0), 'ok'), msg('b', 'me', at(1), 'see you there'), msg('c', 'me', at(2), 'x'.repeat(100)), msg('d', 'you', at(3), 'ok'), msg('e', 'you', at(9), 'fine'), msg('f', 'you', at(10), '\u2764\uFE0F'), msg('g', 'you', at(11), 'one\ntwo', 'a'));
+  assert.equal(a, 'text|43');
+  assert.equal(b, a, 'one line is one line');
+  assert.equal(c, 'text time|124', 'a word of a hundred letters is broken twice, and the time lies below it');
+  assert.equal(d, 'text time|76');
+  assert.equal(e, a);
+  assert.equal(f, 'text|61', 'large, without paper');
+  assert.equal(g, 'text time quote|139', 'two lines, what it answers, and the time');
+  assert.equal(kindOf({ t: 'day', id: 'x', day: '2026-12-28' }, SHEET), 'day|48');
+});
+
+test('as tall as a phone has measured it', () => {
+  const [w, y] = ['the train is late again, of course it is, and it rains, and somebody next to me sings', 'i will tell you everything when i see you, it is too long to write down here'];
+  const d = (d: Partial<Msg['d']>, id: string = d.t!): Msg => ({ ...msg(id, 'you', T), d: d as Msg['d'] });
+  const photo = (w: number, h: number, text?: string) => d({ t: 'photo', photo: { blob: '', w, h }, text }, `${w}${h}`);
+  const real: [Msg, number][] = [
+    [msg('1', 'you', T, 'short'), 43], [msg('2', 'you', T, w), 67], [msg('3', 'you', T, y), 67], [msg('4', 'you', T, `${w} ${y} ${w}`), 163], [msg('5', 'you', T, 'yes', '1'), 82], [msg('6', 'you', T, 'an answer to something long', '4'), 101], [msg('7', 'you', T, '\u2764\uFE0F'), 61],
+    [d({ t: 'sticker', sticker: 'loved' }), 141], [d({ t: 'sticker', sticker: 'heart' }, 'st'), 131], [d({ t: 'note', text: 'under the lemon tree' }), 107], [photo(1600, 1200), 225], [photo(900, 1600, 'you, sleeping'), 361.7], [photo(1200, 1200), 278], [d({ t: 'voice' }), 53], [d({ t: 'doodle', ink: { h: 1060, s: [] } }), 248],
+    [msg('z', 'you', T, 'last'), 76],
+  ];
+  kinds(...real.map(([m]) => m)).forEach((k, i) => assert.ok(Math.abs(Number(k.split('|')[1]) - real[i][1]) <= 1.5, `${k}: ${real[i][1]}`));
+});
+
+test('larger letters and smaller phones make taller messages', () => {
+  const [r] = rowsOf({ msgs: [msg('a', 'you', T, 'the train is late again, of course it is, and it rains')], me: 'me' }).slice(1);
+  const tall = (wide: number, scale: number) => Number(kindOf(r, { wide, scale }).split('|')[1]);
+  assert.ok(tall(360, 1) >= tall(448, 1) && tall(448, 1.4) > tall(448, 1) && tall(448, 3) === tall(448, 1.4), 'and beyond a certain size they do not grow any more');
+});
+
+test('the list still guesses in the place where we teach it to (features/chat/guess.ts)', () => {
+  const list = readFileSync('node_modules/@shopify/flash-list/dist/recyclerview/layout-managers/LayoutManager.js', 'utf8');
+  assert.match(list, /getEstimatedHeight\(index\) \{\s*return this\.heightAverageWindow\.getCurrentValue\(this\.getItemType\(index\)\);/);
+  assert.match(list, /heightAverageWindow = new MultiTypeAverageWindow\(5, 200\)/);
 });

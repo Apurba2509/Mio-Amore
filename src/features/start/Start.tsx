@@ -12,15 +12,17 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { AMORE, BRAND } from '@/config/brand';
-import { session, useSession } from '@/data';
+import { session, setMe, useList, useMe, useSession } from '@/data';
 import { type Look, type Pic, WEAR_NAMES } from '@/data/look';
 import type { CodePreview } from '@/data/session';
 import { openDemo } from '@/demo/seed';
 import { BayView, type BayHandle } from '@/features/home/BayView';
 import { skyGlow } from '@/features/home/Sky';
-import { Opening } from '@/features/Opening';
+import { Opening, played } from '@/features/Opening';
 import { choosePicture } from '@/features/you/Picture';
+import { openAgain } from '@/features/you/sheets';
 import { feel } from '@/feel';
+import { enter } from '@/lib/enter';
 import { Arrow } from '@/paper/Calendar';
 import { Face, STUDIO } from '@/paper/Face';
 import { Field, Shake } from '@/paper/forms';
@@ -42,14 +44,17 @@ import { WoolBasket } from './Wool';
 
 type Step = 'hello' | 'name' | 'dress' | 'keep' | 'code' | 'enter' | 'who' | 'back' | 'lost';
 
-let shownOpening = false;
-
 export function Start({ onIn }: { onIn: () => void }) {
   const { width, height } = useWindowDimensions();
   const inset = useSafeAreaInsets();
   const t = usePaper();
   const { light } = useDaylight();
-  const { code } = useSession();
+  const { code, local, needsLogin, status } = useSession();
+  // Somebody who is here already, only with nobody next to them: before their person comes, or after a break-up.
+  // They need no name and no wool any more, just somebody.
+  const known = status === 'in';
+  const me = useMe();
+  const kept = useList('memory').length + useList('letter').length > 0;
   const sceneH = Math.round(Math.min(height * 0.58, width * 1.42));
 
   /* --------------------------------------------------------------- pages */
@@ -136,18 +141,31 @@ export function Start({ onIn }: { onIn: () => void }) {
   }, [back, busy, steps.length]);
 
   /* --------------------------------------------------------------- actions */
-  const begin = () => {
-    withCode.current = false;
-    go('name');
-  };
   const signUp = (skip: boolean, word = password) =>
     attempt(async () => {
-      await session.signUp({ name, email, password: word, look, face: pic, here: skip }, setPart);
+      // Begun on this phone only, long ago. It gets an email and a password now, and everything comes along.
+      if (known) await session.keep(email, word, setPart);
+      else await session.signUp({ name, email, password: word, look, face: pic, here: skip }, setPart);
       feel.yay();
-      if (skip || session.state.local) return onIn();
+      if (session.state.local) return onIn();
       // There is an account now, so there is no way back to making one.
-      turn(1, () => [withCode.current ? 'enter' : 'code']);
+      turn(1, () => ['hello', withCode.current ? 'enter' : 'code']);
     });
+  /** To a person: with my code, or with theirs. */
+  const bring = (theirs: boolean) => {
+    withCode.current = theirs;
+    if (!known) return go('name');
+    if (needsLogin) return openAgain();
+    go(local ? 'keep' : theirs ? 'enter' : 'code');
+  };
+  /** The harbour with the pretend partner. Whoever has picked their wool already walks around in it. */
+  const lookAround = async () => {
+    feel.paper();
+    const as = known ? { name: me.name, look: me.look, face: me.face } : name.trim() ? { name: name.trim(), look, face: pic } : undefined;
+    await session.startDemo(openDemo);
+    if (as) setMe(as);
+    onIn();
+  };
   // `word`: the password as it stands in the field, if Enter was pressed.
   const keepSafe = (word = password) => (looksRight(email, word) ? void signUp(false, word) : missing());
   const comeBack = (word = password) => (email.trim() && word ? void signIn(word) : missing());
@@ -158,7 +176,9 @@ export function Start({ onIn }: { onIn: () => void }) {
         go('lost');
       }));
       feel.yay();
-      onIn();
+      // Nobody next to me: then this page is where I am at home.
+      if (session.state.couple) onIn();
+      else turn(1, () => ['hello']);
     });
   const found = useCallback((p: CodePreview) => {
     setPreview(p);
@@ -183,11 +203,11 @@ export function Start({ onIn }: { onIn: () => void }) {
   /* ---------------------------------------------------------------- the bay */
   const bay = useRef<BayHandle>(null);
   const [painted, setPainted] = useState(false);
-  const [opened, setOpened] = useState(shownOpening);
-  const awake = useSharedValue(shownOpening);
+  const [opened, setOpened] = useState(played.start || played.home);
+  const awake = useSharedValue(played.start || played.home);
   const onPainted = useCallback(() => setPainted(true), []);
   const onOpened = useCallback(() => {
-    shownOpening = true;
+    played.start = true;
     awake.set(true);
     setOpened(true);
   }, [awake]);
@@ -201,7 +221,9 @@ export function Start({ onIn }: { onIn: () => void }) {
   });
   const face: [EyesName, MouthName] = sad ? ['flat_sad', 'frown'] : step === 'name' && name.trim() ? ['happy', 'smile'] : step === 'dress' ? ['happy', 'w'] : step === 'who' ? ['sparkle', 'smile'] : busy ? ['sleep', 'w'] : ['dot', 'w'];
   const [eyes, mouth] = face;
-  const cast: Cast = useMemo(() => ({ ...look, eyes, mouth, blush: step === 'who' ? 2 : 1 }), [eyes, look, mouth, step]);
+  // Whoever has picked their wool a moment ago wears that. Whoever comes back wears their own.
+  const worn = known && !name.trim() ? me.look : look;
+  const cast: Cast = useMemo(() => ({ ...worn, eyes, mouth, blush: step === 'who' ? 2 : 1 }), [eyes, mouth, step, worn]);
   const them: Cast | undefined = useMemo(() => (step === 'who' && preview ? { ...(preview.look ?? { coat: 'honey', wear: 'none', dye: 'cherry' }), eyes: busy ? 'happy' : 'dot', mouth: 'w', blush: 1 } : undefined), [busy, preview, step]);
   const dress = (l: Look) => {
     setLook(l);
@@ -226,19 +248,13 @@ export function Start({ onIn }: { onIn: () => void }) {
         return (
           <>
             <Ink kind="h1">Somebody has a seat next to you.</Ink>
-            <Ink soft>One person. One harbour that grows with every kiss, letter and photo you two share.</Ink>
-            <Label title="Begin" onPress={begin} style={s.main} />
+            <Ink soft>{known ? `You are here as ${me.name}, and your account stays as it is. Bring your person with a code, or look around first.` : 'One person. One harbour that grows with every kiss, letter and photo you two share.'}</Ink>
+            <Label title="Begin" onPress={() => bring(false)} style={s.main} />
             <View style={s.links}>
-              <Stitched title="They gave me a code" onPress={() => { withCode.current = true; go('name'); }} />
-              <Stitched title="I have been here before" onPress={() => (session.hasCloud ? go('back') : slip({ keep: 'letter', title: 'No server yet', body: 'This version keeps everything on this phone, so there is nothing to come back to yet.' }))} />
-              <Stitched
-                title="Just look around"
-                color={t.soft}
-                onPress={async () => {
-                  await session.startDemo(openDemo);
-                  onIn();
-                }}
-              />
+              <Stitched title="They gave me a code" onPress={() => bring(true)} />
+              {known ? <Stitched title="My account" onPress={() => enter('/you')} /> : <Stitched title="I have been here before" onPress={() => (session.hasCloud ? go('back') : slip({ keep: 'letter', title: 'No server yet', body: 'This version keeps everything on this phone, so there is nothing to come back to yet.' }))} />}
+              {known && kept ? <Stitched title="My album" onPress={() => enter('/mine')} /> : null}
+              <Stitched title="Just look around" color={t.soft} onPress={() => void lookAround()} />
             </View>
           </>
         );
@@ -286,7 +302,7 @@ export function Start({ onIn }: { onIn: () => void }) {
             <EmailAndPassword email={email} password={password} onEmail={setEmail} onPassword={setPassword} onGo={keepSafe} fresh busy={busy} n={no} />
             {progress}
             <Label title={busy ? 'Making your key' : 'Keep it safe'} onPress={() => keepSafe()} style={s.main} />
-            <Stitched title="Not now, only on this phone" color={t.soft} onPress={() => void signUp(true)} style={s.middle} />
+            <Stitched title="Not now, just look around" color={t.soft} onPress={() => (busy ? undefined : void lookAround())} style={s.middle} />
           </>
         );
       case 'code':
@@ -298,7 +314,7 @@ export function Start({ onIn }: { onIn: () => void }) {
             <Label title="Send it to them" onPress={() => (code ? void shareCode(code) : missing())} style={s.main} />
             <View style={s.links}>
               <Stitched title="They gave me one" onPress={() => go('enter')} />
-              <Stitched title="Go in already" color={t.soft} onPress={onIn} />
+              <Stitched title="Just look around" color={t.soft} onPress={() => void lookAround()} />
             </View>
           </>
         );
@@ -363,7 +379,7 @@ export function Start({ onIn }: { onIn: () => void }) {
               {BRAND.name}
             </Ink>
             <Ink kind="h3" color={ink} style={skyGlow(light)}>
-              {step === 'who' && preview?.name ? `${name.trim() || 'You'} and ${preview.name}` : step === 'hello' ? 'A little place for two' : `${name.trim() || 'You'} and ${AMORE}`}
+              {step === 'hello' ? 'A little place for two' : `${name.trim() || (known ? me.name : 'You')} and ${(step === 'who' && preview?.name) || AMORE}`}
             </Ink>
           </Animated.View>
         </View>

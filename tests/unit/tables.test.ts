@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { Doc } from '@/data/types';
+import { goingOn, whatNow } from '@/games/going';
 import { meetAt } from '@/games/table';
 
 const table = (id: string, by: string, g: string, more: { after?: string; at?: number; over?: object } = {}) =>
@@ -50,4 +51,16 @@ test('an old table that was left alone leads nobody away', () => {
   // And one that is over is no place to meet.
   const done = table('a-done', 'b', 'draw', { over: { won: 'a' } });
   assert.equal(meetAt(table('z', 'a', 'draw'), [done, table('z', 'a', 'draw')], []), 'z');
+});
+
+test('the list of open games says what one can do right now', () => {
+  const draw = (first: string): Doc<'game'> => ({ id: 'd', k: 'game', by: first, at: 1, up: 1, d: { g: 'draw', setup: { first, seed: 1 } } });
+  const page = (by: string, open?: 1): Doc<'move'> => ({ id: 'move:d:0', k: 'move', by, at: 2, up: 2, d: { game: 'd', n: 0, v: { word: 'house', ink: { h: 1, s: [] }, open } } });
+  const says = (g: Doc<'game'>, moves: Doc<'move'>[]) => whatNow(goingOn([g], moves, 'me', 'you')[0], moves, 'me', 'Ravi');
+  assert.equal(says(draw('you'), []), 'Waiting for Ravi to draw');
+  assert.equal(says(draw('you'), [page('you', 1)]), 'Ravi is drawing. Guess along!', 'nobody has to wait until it is done');
+  assert.equal(says(draw('you'), [page('you')]), 'It is drawn. What is it?');
+  assert.equal(says(draw('me'), []), 'You draw');
+  assert.equal(says(draw('me'), [page('me', 1)]), 'You draw');
+  assert.equal(says(draw('me'), [page('me')]), 'Ravi is guessing');
 });

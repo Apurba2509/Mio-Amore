@@ -20,7 +20,8 @@ const photo = (n: number) => new Uint8Array(3000).fill(n);
 const memory = (blob: string) => ({ day: '2026-12-01', photos: [{ blob, w: 10, h: 10 }], tape: 0 });
 type P = Awaited<ReturnType<typeof signedUp>>;
 const quiet = (...phones: P[]) => until(() => phones.every((p) => !p.store.dirtyDocs(() => true).length && !p.blobs.waiting), 'everything is sent');
-const ids = (p: P) => p.store.everything().map((d) => d.id).sort();
+/** All that lies on this phone. Without the new code, which is for whoever comes next. */
+const ids = (p: P) => p.store.everything().filter((d) => d.k !== 'code').map((d) => d.id).sort();
 
 test('nothing of the two of us is left, on either phone or on the server, and nobody new gets any of it', async () => {
   const A = await signedUp('Asha');

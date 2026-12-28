@@ -1,7 +1,7 @@
 /** The small rules of "What is it?": the words, the clock, the letters that show up, and how close a guess is. Pure, tested. */
 import { WORDS } from '@/content/games';
 
-import { dice, sameWord, shuffled } from './rules';
+import { sameWord, shuffled } from './rules';
 
 /** Seconds for one drawing, if both of you sit at the table. */
 export const ROUND = 90;
@@ -11,10 +11,18 @@ export const SHOWS = [45, 20];
 export const LATER = [25, 55];
 
 export const SORTS = ['easy', 'medium', 'tricky'] as const;
-/** One of each sort. `again`: how often somebody has asked for others. */
-export function choices(seed: number, again = 0): string[] {
-  const r = dice((seed ^ ((again + 1) * 0x9e3779b1)) >>> 0);
-  return SORTS.map((k) => WORDS[k][Math.floor(r() * WORDS[k].length)]);
+/**
+ * Three words to choose from, one of each sort, by chance. `had`: everything the two of you have drawn or
+ * been offered before, the oldest first. None of that comes again until all the others have had their
+ * turn, and then the ones that are longest ago begin.
+ */
+export function offer(had: readonly string[], chance: () => number = Math.random): string[] {
+  const last = new Map(had.map((w, i) => [w, i]));
+  return SORTS.map((k) => {
+    const fresh = WORDS[k].filter((w) => !last.has(w));
+    const from: readonly string[] = fresh.length ? fresh : [...WORDS[k]].sort((a, b) => last.get(a)! - last.get(b)!).slice(0, Math.ceil(WORDS[k].length / 3));
+    return from[Math.floor(chance() * from.length)];
+  });
 }
 
 /** Which letters are given away. Both phones find the same ones without telling each other. A short word keeps more to itself. */
@@ -57,6 +65,28 @@ export function close(guess: string, word: string): boolean {
   if (sameWord(guess, word)) return false;
   const [a, b] = [plain(guess), plain(word)];
   return a.length > 2 && apart(a, b) <= (b.length > 6 ? 2 : 1);
+}
+
+/** What people wrap a guess in: "is it a house?", "maybe a horse". */
+const AROUND = new Set('a an the is it its i im this that maybe perhaps think guess oh um uh or and my some kind of like looks'.split(' '));
+/** Nobody guesses with one of these. Whoever writes it is talking, also in Bangla and Hindi. */
+const TALK = new Set(('what whats why how who where when no not nope yes yeah yep ok okay wait stop please more less again bigger smaller closer draw drawing go on done give up hint help idk dont cant know idea too so very '
+  + 'lol haha hahaha hehe wow omg hm hmm nice good great cute funny pretty sorry ready you your u me we he she hi hey hello love '
+  + 'ki eta eita na nah haan accha acha arre keno bujhlam bujhini jani bolo kya hai nahi').split(' '));
+
+/** What is left of a line without all that. */
+const left = (line: string) => line.split(/\s+/).map(plain).filter((w) => w && !AROUND.has(w));
+export const core = (line: string) => left(line).join('');
+
+/**
+ * What somebody has said who guesses. There is only one line to write on, and nobody wants to choose first:
+ * a word is a guess, a sentence is talk, and if the word is in it, it was right. "Draw it bigger" used to be
+ * a wrong guess, with a noise.
+ */
+export function heardAs(line: string, word: string): 'right' | 'guess' | 'talk' {
+  if (sameWord(line, word) || sameWord(core(line), word) || line.split(/\s+/).some((w) => sameWord(w, word))) return 'right';
+  const words = left(line);
+  return words.length && words.length < 4 && !words.some((w) => TALK.has(w)) ? 'guess' : 'talk';
 }
 
 /** Would this line tell the word? Whoever draws may say a lot, but not that. */

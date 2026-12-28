@@ -1,46 +1,19 @@
-/** On Home, while the place next to you is empty: your code, and a way to enter theirs. */
+/** On Home: the seat that has to stay empty, and the note that somebody is only pretending. */
 import { useLocalSearchParams } from 'expo-router';
 import { memo } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { AMORE } from '@/config/brand';
-import { session, useSession } from '@/data';
+import { session } from '@/data';
 import { feel } from '@/feel';
-import { Fibre, Ink, Label, rest, Stitched, Tape, usePaper } from '@/paper/kit';
+import { Fibre, Ink, rest, Stitched, Tape, usePaper } from '@/paper/kit';
 
-import { CodeTag, shareCode } from './Code';
-import { openEnter } from './Enter';
-import { openKeep } from './Login';
-import { sayTrouble } from './trouble';
-
+/** Only where there is no server. Everywhere else, whoever has nobody stands on the first page (`Start`) and not in here. */
 export const Seat = memo(function Seat() {
-  const { code, local } = useSession();
-  if (!session.hasCloud) {
-    return (
-      <View style={s.pad}>
-        <Ink kind="h2">The seat next to you is free</Ink>
-        <Ink soft>This version lives only on this phone. As soon as its server is running, you can bring {AMORE} here with a code.</Ink>
-      </View>
-    );
-  }
-  if (local) {
-    return (
-      <View style={s.pad}>
-        <Ink kind="h2">The seat next to you is free</Ink>
-        <Ink soft>Everything is only on this phone so far. Keep your place first, then bring your person.</Ink>
-        <Label title={`Bring ${AMORE} here`} onPress={openKeep} style={s.main} />
-      </View>
-    );
-  }
   return (
     <View style={s.pad}>
       <Ink kind="h2">The seat next to you is free</Ink>
-      <Ink soft>Give this to your person. When they enter it, they are in the water with you.</Ink>
-      <View style={s.tag}>
-        <CodeTag code={code} />
-      </View>
-      <Label title="Send it to them" style={s.main} onPress={() => (code ? void shareCode(code) : void session.freshCode().catch(sayTrouble))} />
-      <Stitched title="They gave me one" onPress={openEnter} style={s.middle} />
+      <Ink soft>This version lives only on this phone. As soon as its server is running, you can bring {AMORE} here with a code.</Ink>
     </View>
   );
 });
@@ -75,9 +48,6 @@ export const Pretend = memo(function Pretend() {
 
 const s = StyleSheet.create({
   pad: { paddingHorizontal: 22, gap: 10 },
-  tag: { paddingVertical: 8 },
-  main: { alignSelf: 'center', marginTop: 4 },
-  middle: { alignSelf: 'center', marginTop: 4 },
   note: { paddingHorizontal: 22, paddingTop: 10, marginBottom: -14 },
   strip: { paddingTop: 16, paddingBottom: 12, paddingHorizontal: 18, gap: 6, borderRadius: 2, transform: [{ rotate: '-0.7deg' }] },
   under: { ...StyleSheet.absoluteFill, overflow: 'hidden', pointerEvents: 'none' },

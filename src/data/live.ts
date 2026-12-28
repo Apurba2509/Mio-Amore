@@ -40,6 +40,8 @@ const BEAT = 45_000;
 /** While something is happening right now, say it again this often, so one lost signal is never felt. */
 const PULSE = 2500;
 export const FRESH = 80_000;
+/** Somebody who has not touched a letter for this long is not writing any more. */
+export const QUIET = 6500;
 
 export class Live {
   mine: LiveState = { on: false, seen: 0 };
@@ -51,6 +53,17 @@ export class Live {
   private timer?: ReturnType<typeof setTimeout>;
   private pulse?: ReturnType<typeof setInterval>;
   private lastSent = 0;
+  /**
+   * When I last heard from them, and when I last heard their pencil, both by my own clock. What they send is
+   * the time on their phone. If the two phones do not agree, nothing worked out between them is true: somebody
+   * with a clock five seconds behind was writing, not writing and writing again, every two seconds.
+   */
+  private heard = 0;
+  private pencil = 0;
+  private hushed?: ReturnType<typeof setTimeout>;
+  /** They are opened one after the other, but they do not have to get ready in that order. */
+  private came = 0;
+  private taken = 0;
   private failed = 0;
   /** Why the last update did not go through, for the diagnostics screen. */
   lastError?: string;
@@ -67,7 +80,26 @@ export class Live {
 
   /** The preview couple has nobody on the other end, so it writes here directly. */
   pretend(state: LiveState | undefined) {
+    this.hear(state, true);
+  }
+
+  /** `now`: it has just happened. The first thing one hears after connecting may be days old. */
+  hear(state: LiveState | undefined, now: boolean) {
+    if (now) this.heard = Date.now();
+    if (!state?.typing) this.pencil = 0;
+    else if (now && state.typing !== this.theirs?.typing) {
+      this.pencil = Date.now();
+      clearTimeout(this.hushed);
+      // Nobody tells me that they stopped. I have to notice.
+      this.hushed = setTimeout(() => this.tell(), QUIET + 20);
+    }
     this.theirs = state;
+    this.tell();
+  }
+  /** Their message is here. Whatever they were writing, this was it. */
+  arrived() {
+    if (!this.writing) return;
+    this.pencil = 0;
     this.tell();
   }
 
@@ -75,15 +107,20 @@ export class Live {
     this.disconnect();
     this.route = route;
     this.theirs = remembered ? { ...remembered, on: false, typing: undefined, hold: undefined, tip: undefined, at: undefined, n: undefined } : undefined;
+    let first = true;
     this.stop = onSnapshot(
       doc(route.fs, 'couples', route.couple, 'live', route.them),
       (snap) => {
         const x = (snap.data() as { x?: Bytes } | undefined)?.x;
+        const now = !first;
+        first = false;
         if (!x) return;
+        const turn = ++this.came;
         unsealJson<LiveState>(route.aes, route.keys(), x.toUint8Array(), `live:${route.them}`)
           .then((v) => {
-            this.theirs = v;
-            this.tell();
+            if (turn < this.taken || this.route !== route) return;
+            this.taken = turn;
+            this.hear(v, now);
           })
           .catch(() => {});
       },
@@ -103,6 +140,8 @@ export class Live {
     clearInterval(this.pulse);
     this.pulse = undefined;
     this.route = undefined;
+    clearTimeout(this.hushed);
+    this.heard = this.pencil = 0;
     this.theirs = undefined;
     this.tell();
   }
@@ -162,6 +201,11 @@ export class Live {
   }
 
   get online() {
-    return !!this.theirs?.on && Date.now() - this.theirs.seen < FRESH;
+    // As long as nothing new has come I can only go by what their clock said.
+    return !!this.theirs?.on && Date.now() - (this.heard || this.theirs.seen) < FRESH;
+  }
+  /** Is their pencil moving right now? */
+  get writing() {
+    return Date.now() - this.pencil < QUIET;
   }
 }

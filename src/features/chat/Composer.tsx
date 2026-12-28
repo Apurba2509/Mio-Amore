@@ -91,6 +91,10 @@ export const Composer = memo(function Composer({ them, me, re, pen, onRe, onHeig
     if (v && Date.now() - told.current > 2500) {
       told.current = Date.now();
       live.set({ typing: told.current }, true);
+    } else if (!v && told.current) {
+      // And that nothing comes after all.
+      told.current = 0;
+      live.set({ typing: undefined }, true);
     }
   };
   const give = useRef<Give>(null);
@@ -123,9 +127,11 @@ export const Composer = memo(function Composer({ them, me, re, pen, onRe, onHeig
     await starting.current;
     if (how === 'drop') {
       feel.paper();
+      live.set({ typing: undefined }, true);
       return rec.drop();
     }
     const voice = await rec.finish();
+    if (!voice) live.set({ typing: undefined }, true);
     if (voice) say({ t: 'voice', voice }, { re: re?.id });
     else slip({ keep: 'tins', title: 'Hold it while you speak', body: 'Let go to send. Slide left to throw it away, up to keep it going.' });
     onRe(undefined);
@@ -134,6 +140,12 @@ export const Composer = memo(function Composer({ them, me, re, pen, onRe, onHeig
     buzz('medium');
     setLocked(true);
   }, []);
+  // However long I speak, they see that something is coming.
+  useEffect(() => {
+    if (!rec.on) return;
+    const i = setInterval(() => live.set({ typing: Date.now() }, true), 2500);
+    return () => clearInterval(i);
+  }, [rec.on]);
   useEffect(() => {
     if (rec.full) void over('send');
   }, [over, rec.full]);

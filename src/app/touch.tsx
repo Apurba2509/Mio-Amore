@@ -13,6 +13,7 @@ import Svg, { Circle, Line } from 'react-native-svg';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { live, store, useLive, useMe, useSession, useThem } from '@/data';
+import { say as write } from '@/features/chat/send';
 import { feel } from '@/feel';
 import { Wool } from '@/games/boards/Four';
 import { burst } from '@/paper/Burst';
@@ -188,8 +189,7 @@ export default function Touch() {
             onPress={() => {
               if (asked) return;
               setAsked(true);
-              feel.send();
-              store.put('msg', { t: 'text', text: 'touch the glass with me? it is under Together, Fingertips' });
+              write({ t: 'text', text: 'touch the glass with me? it is under Together, Fingertips' });
             }}
           />
         ) : null}

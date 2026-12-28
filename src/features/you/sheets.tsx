@@ -428,7 +428,11 @@ export async function breakUp(name: string, onGo: (on: boolean) => void) {
   if (!(await ask({ title: `Break up with ${name}?`, body: 'Everything you two share here is deleted, on both phones: messages, photos, letters, dates and games. Only what you kept for yourself stays. It cannot be brought back.', yes: 'Break up', no: 'No, stay' }))) return;
   if (!(await ask({ title: 'Are you sure?', body: 'If today is just a hard day, it can also wait until tomorrow.', yes: 'I am sure', no: 'Not today' }))) return;
   onGo(true);
-  await session.leave().then(() => slip({ keep: 'letter', title: 'It is over', body: 'Everything you two shared here is deleted. Take care of yourself.', ms: 7000 }), sayTrouble);
+  await session.leave().then(() => {
+    // Out of the house for two, to the first page. The account stays, for whoever may come one day.
+    router.dismissTo('/');
+    slip({ keep: 'letter', title: 'It is over', body: 'Everything you two shared here is deleted. Your account is still yours. Take care of yourself.', ms: 7000 });
+  }, sayTrouble);
   onGo(false);
 }
 

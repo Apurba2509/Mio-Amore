@@ -200,6 +200,20 @@ export class Session {
     this.subs.forEach((f) => f());
   }
 
+  /** Waits for something to come true, but not for ever. */
+  private until(is: () => boolean, ms: number) {
+    return new Promise<void>((ok) => {
+      if (is()) return ok();
+      const done = () => {
+        clearTimeout(late);
+        off();
+        ok();
+      };
+      const late = setTimeout(done, ms);
+      const off = this.subscribe(() => is() && done());
+    });
+  }
+
   get hasCloud() {
     return !!this.d.cloud;
   }
@@ -233,11 +247,17 @@ export class Session {
     }
     if (!this.account) return this.set({ status: 'out' });
     await this.enter();
-    if (this.d.cloud && !this.account.local) {
-      const user = await this.currentUser();
-      if (user?.uid === this.account.uid) this.connect();
-      else this.set({ needsLogin: true });
-    }
+    await this.goOnline();
+  }
+
+  private async goOnline() {
+    if (!this.d.cloud || !this.account || this.account.local) return;
+    const user = await this.currentUser();
+    if (user?.uid === this.account?.uid) this.connect();
+    else this.set({ needsLogin: true });
+    // Codes from before 1.0.2 were only known to the phone that had made them.
+    const code = this.d.kv.get('code');
+    if (code && !this.account?.couple) this.noteCode(code);
   }
 
   private currentUser(): Promise<User | null> {
@@ -396,6 +416,17 @@ export class Session {
       this.connect();
       // On a new phone, wait for my own things so the app does not look empty.
       await Promise.race([this.meCh?.whenReady(), new Promise((ok) => setTimeout(ok, 9000))]);
+      // And for whoever sits next to me. Or somebody who has a person would see the page for those who have none.
+      const couple = await straight(cloud.fs, doc(cloud.fs, 'members', user.uid)).then((m) => m.data()?.couple as string | undefined, () => undefined);
+      if (couple) {
+        void this.becomeCouple(couple).catch(() => {});
+        await this.until(() => !!this.state.couple, 8000);
+      } else {
+        // The one I have given to somebody still counts.
+        const code = this.lastCode();
+        if (code) this.d.kv.set('code', code);
+        this.set({ code });
+      }
     } catch (e) {
       throw trouble(e);
     }
@@ -475,7 +506,7 @@ export class Session {
             this.endedAt = 0;
             this.d.kv.remove('sweep');
           }
-          if (id && id !== this.account?.couple?.id) void this.becomeCouple(id).catch(() => {});
+          if (id && id !== this.account?.couple?.id) void this.taken(id).catch(() => {});
           // Parting throws a lot away, so one voice saying it is not enough.
           else if (!id && this.account?.couple && !this.ending) {
             straight(cloud.fs, ref).then((sure) => (sure.exists() || !this.account?.couple ? undefined : this.part())).catch(() => {});
@@ -491,7 +522,7 @@ export class Session {
       timer = setTimeout(async () => {
         if (over || this.account?.couple) return;
         const id = await straight(cloud.fs, ref).then((snap) => snap.data()?.couple as string | undefined, () => undefined);
-        if (id && !over) await this.becomeCouple(id).catch(() => {});
+        if (id && !over) await this.taken(id).catch(() => {});
         ask(times + 1);
       }, times < 2 ? 4000 * (times + 1) : times < 40 ? 15_000 : 60_000);
     };
@@ -596,12 +627,21 @@ export class Session {
 
   /* ------------------------------------------------------ pairing code */
 
+  /** The one I have given out last, also if that was on another phone. */
+  private lastCode() {
+    return this.d.kv.get('code') ?? this.d.store.get<'code'>(`code:${this.account?.uid}`)?.d.c;
+  }
+  private noteCode(c: string) {
+    const id = `code:${this.account!.uid}`;
+    if (this.d.store.get<'code'>(id)?.d.c !== c) this.d.store.put('code', { c }, { id, me: true });
+  }
+
   /** Make a new code. The previous one stops working. */
   async freshCode(): Promise<string> {
     const { cloud, aes, kv, store } = this.d;
     const a = this.account;
     if (!cloud || !a || a.local) throw new Trouble('no-cloud');
-    const old = kv.get('code');
+    const old = this.lastCode();
     const code = newCode(aes);
     const me = store.get<'person'>(`person:${a.uid}`)?.d;
     try {
@@ -615,6 +655,7 @@ export class Session {
       throw trouble(e);
     }
     kv.set('code', code);
+    this.noteCode(code);
     this.set({ code });
     return code;
   }
@@ -639,7 +680,7 @@ export class Session {
 
   /** Enter someone's code: the two of you are now a couple, on both phones. */
   async join(preview: CodePreview) {
-    const { cloud, kv } = this.d;
+    const { cloud } = this.d;
     const a = this.account;
     if (!cloud || !a) throw new Trouble('no-cloud');
     if (a.couple) throw new Trouble('already-paired');
@@ -659,7 +700,7 @@ export class Session {
       batch.set(doc(cloud.fs, 'members', preview.uid), { couple: id });
       batch.set(doc(cloud.fs, 'members', a.uid), { couple: id });
       batch.delete(ref);
-      const mine = kv.get('code');
+      const mine = this.lastCode();
       if (mine) batch.delete(doc(cloud.fs, 'codes', mine));
       await batch.commit();
       await this.becomeCouple(id, true);
@@ -667,6 +708,15 @@ export class Session {
       const t = trouble(e);
       throw (e as { code?: string })?.code === 'permission-denied' ? new Trouble('already-paired') : t;
     }
+  }
+
+  /**
+   * Somebody has taken the seat next to me. If I am only looking around with the pretend partner just now,
+   * that ends first: what lies open there is another store.
+   */
+  private async taken(id: string) {
+    if (this.state.demo) await this.endDemo();
+    return this.becomeCouple(id);
   }
 
   private joining?: string;
@@ -694,6 +744,7 @@ export class Session {
       const waiting = !!kv.get('code');
       await this.save({ couple: { id, them, pub: toHex(pub), at }, keys: [key] });
       kv.remove('code');
+      store.drop(`code:${this.account.uid}`);
       this.set({ couple: { id, them, at }, code: undefined });
       // Everything I made while waiting is now ours. But a new phone of somebody who was paired
       // long ago has not waited: what it knows is from before, and our space has newer pages.
@@ -1040,7 +1091,7 @@ export class Session {
         }
         // Nothing may still be on its way up while everything is taken down.
         this.disconnect();
-        const code = this.d.kv.get('code');
+        const code = this.lastCode();
         if (code) await deleteDoc(doc(cloud.fs, 'codes', code)).catch(() => {});
         await this.empty(`users/${a.uid}/docs`);
         await this.empty(`users/${a.uid}/blobs`);
@@ -1060,15 +1111,18 @@ export class Session {
     this.disconnect();
     const { me, them } = await open(this.d.store);
     this.set({ status: 'in', demo: true, uid: me, couple: { id: 'preview', them, at: Date.now() }, code: undefined, needsLogin: false });
+    // I may have sent somebody my code before. Then I want to know, also in here.
+    if (this.account && !this.account.local && !this.account.couple) this.watchMe();
   }
 
   async endDemo() {
+    if (!this.state.demo) return;
     this.d.live.pretend(undefined);
-    this.set({ demo: false, couple: undefined, uid: undefined });
-    if (this.account) {
-      await this.enter();
-      if (this.d.cloud && !this.account.local) this.connect();
-    } else this.set({ status: 'out' });
+    if (!this.account) return this.set({ status: 'out', demo: false, couple: undefined, uid: undefined });
+    // From the pretend house straight back into my own things. Nobody sees a page of someone without a name in between.
+    this.stops.splice(0).forEach((f) => f());
+    await this.enter();
+    await this.goOnline();
   }
 }
 

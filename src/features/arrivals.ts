@@ -13,6 +13,7 @@ import { touchOf } from '@/content/touches';
 import { kv, live, session, store, useSession, useThem } from '@/data';
 import type { AnyDoc, TouchKind } from '@/data/types';
 import { gist } from '@/features/chat/rows';
+import { toChat } from '@/features/chat/warm';
 import { FACES } from '@/features/home/casting';
 import { openAnswer } from '@/features/home/sheets';
 import { feel } from '@/feel';
@@ -96,7 +97,7 @@ export function useArrivals() {
           timer = setTimeout(tellTouches, 420);
         } else if (d.k === 'msg' && p !== '/chat') {
           feel.receive();
-          slip({ cast: face(d.d.t === 'sticker' ? FACES[d.d.sticker ?? ''] : undefined), title: name, body: gist(d), onPress: () => router.push('/chat'), ms: 4200 });
+          slip({ cast: face(d.d.t === 'sticker' ? FACES[d.d.sticker ?? ''] : undefined), title: name, body: gist(d), onPress: () => toChat(), ms: 4200 });
         } else if (d.k === 'mood') {
           const m = moodOf(d.d.m);
           if (m) slip({ cast: face(FACES[m.id]), title: `${name} ${m.is}`, body: d.d.note, ms: 4600 });

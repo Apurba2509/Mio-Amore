@@ -23,6 +23,9 @@ const PICTURE = { light: require('#/assets/splash-icon.png'), dark: require('#/a
 /** The same size as in app.config.ts, so nothing jumps. */
 const SIZE = 200;
 
+/** It plays once each time the app is started, on Home and on the first page. But whoever comes out of the house has seen it. */
+export const played = { home: false, start: false };
+
 export const Opening = memo(function Opening({ width, height, to, ready, time, light, page, onOpen, onDone }: {
   width: number;
   height: number;

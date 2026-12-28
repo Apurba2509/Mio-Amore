@@ -29,7 +29,7 @@ and it stops by itself. Only the latest place is kept, not where you have been.
   Not what it was. Whether a message has arrived or been read (the ticks in the chat) is
   sealed as well: only your partner sees it.
 - Until somebody has joined you: the name and the otter you chose, for whoever enters
-  your code.
+  your code. The code goes as soon as it is used, and with your account if you erase that.
 - **On the square** (la piazza): whatever you put into your window yourselves, that is
   names, photos, films, words, comments and hearts. This part is not sealed, because other
   people are meant to see it. Only couples you let in see your posts, unless you open the

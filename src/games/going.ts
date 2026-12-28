@@ -2,7 +2,7 @@
 import { type GameId, gameOf } from '@/content/games';
 import type { Doc, Uid } from '@/data/types';
 
-import { waitingFor } from './table';
+import { drawingOf, waitingFor } from './table';
 
 export interface Going {
   g: Doc<'game'>;
@@ -20,4 +20,12 @@ export function goingOn(games: Doc<'game'>[], moves: Doc<'move'>[], uid: Uid, th
     .map((g) => ({ g, id: g.d.g as GameId, who: waitingFor(g, moves, uid, them), at: Math.max(g.at, last.get(g.id) ?? 0) }))
     .filter((x): x is Going => x.who !== 'over')
     .sort((a, b) => Number(b.who === 'me') - Number(a.who === 'me') || b.at - a.at);
+}
+
+/** What is going on at this table, in a few words. Somebody who draws need not be waited for: one can guess along. */
+export function whatNow({ g, who }: Going, moves: Doc<'move'>[], uid: Uid, name: string): string {
+  if (g.d.g !== 'draw') return who === 'me' ? 'Your turn' : `Waiting for ${name}`;
+  if (g.d.setup.first === uid) return who === 'me' ? 'You draw' : `${name} is guessing`;
+  const how = drawingOf(g, moves);
+  return how === 'done' ? 'It is drawn. What is it?' : how === 'open' ? `${name} is drawing. Guess along!` : `Waiting for ${name} to draw`;
 }

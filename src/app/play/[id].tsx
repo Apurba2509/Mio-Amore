@@ -103,6 +103,7 @@ export default function Play() {
     play(v);
   }, [play]);
 
+  const [word, setWord] = useState<string>();
   // On the way out the button keeps the words it had when it was pressed.
   const [going, setGoing] = useState<string>();
   // How it stands between the two of you, all games together.
@@ -203,10 +204,15 @@ export default function Play() {
           {kind ? <HowMark g={kind as GameId} them={them.name} first={!over && !catchingUp} /> : <View style={s.gap} />}
         </View>
         <Seats id={id} me={me} them={them} turn={turn} over={!!over} counts={counts()} colours={[a, b]} moods={[mood(true), mood(false)]}>
-          <Animated.View key={said} entering={FadeIn.duration(200)}>
-            <Ink kind="h3" center soft={!mine && !told}>
+          <Animated.View key={word && !told ? word : said} entering={FadeIn.duration(200)}>
+            <Ink kind={word && !told ? 'small' : 'h3'} center soft={(!mine || !!word) && !told}>
               {said}
             </Ink>
+            {word && !told ? (
+              <Ink kind="h2" center numberOfLines={1} adjustsFontSizeToFit>
+                “{word}”
+              </Ink>
+            ) : null}
           </Animated.View>
           {!quiet || kind === 'know' ? <Stake id={id} stake={game.d.stake} open={!moves.length && !over} /> : null}
         </Seats>
@@ -224,7 +230,7 @@ export default function Play() {
             ) : null}
             {kind === 'gelato' ? <GelatoBoard p={p} width={w} height={Math.max(380, Math.min(620, height - inset.top - inset.bottom - 236))} colours={colours} end={end_(true)} auto={process.env.EXPO_PUBLIC_LAB ? Number(auto ?? 0) : 0} /> : null}
             {kind === 'word' ? <WordBoard p={p} width={w} /> : null}
-            {kind === 'draw' ? <View style={s.wide}><DrawBoard p={p} /></View> : null}
+            {kind === 'draw' ? <View style={s.wide}><DrawBoard p={p} onWord={setWord} /></View> : null}
             {kind === 'know' ? <View style={s.wide}><KnowBoard p={p} /></View> : null}
           </Animated.View>
         </View>

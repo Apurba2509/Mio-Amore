@@ -1,5 +1,4 @@
 /** One post on the square: a print or a film, who it is from, and what they say about it. */
-import { router } from 'expo-router';
 import { memo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { GestureDetector, useTapGesture } from 'react-native-gesture-handler';
@@ -10,6 +9,7 @@ import { useSession } from '@/data';
 import type { Media, Profile } from '@/data/piazza';
 import { buzz, feel } from '@/feel';
 import { ago } from '@/lib/dates';
+import { enter } from '@/lib/enter';
 import { burst } from '@/paper/Burst';
 import { Ink, Keep, Print, Thread, usePaper } from '@/paper/kit';
 
@@ -68,7 +68,7 @@ export const PostCard = memo(function PostCard({ post, profile, front, onGone }:
       if (!e.canceled) scheduleOnRN(love, true, e.absoluteX, e.absoluteY);
     },
   });
-  const goTo = () => router.push(`/couple/${post.couple}`);
+  const goTo = () => enter(`/couple/${post.couple}`);
   return (
     <View style={s.card}>
       <View style={s.head}>

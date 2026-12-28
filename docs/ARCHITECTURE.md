@@ -150,9 +150,14 @@ become a couple, sheets and slips, hearts and confetti, and the lock.
   two tries. The phone tells us the second there is a network again, and we open
   a new connection then, and also when the app was put aside for more than eight seconds:
   Android cuts the connections of an app that sleeps, without telling it.
-- **Signed out**, `(rooms)/_layout.tsx` shows `Start`. An account can begin on
-  this phone only (no email) and become a real one later without losing anything
-  (`session.keep`).
+- **With nobody**, `(rooms)/_layout.tsx` shows the first page, `Start`: signed out, or signed in with
+  an empty seat next to you (`useAlone`), because your person has not come yet or because it is over.
+  The house is for two, nobody walks around in it alone. The page knows who has an account: then it asks
+  for no name and no wool, only for somebody. From there one can also look around with the pretend partner
+  (`session.startDemo`) without touching the account. If somebody enters my code in the meantime, the
+  pretending ends by itself (`taken`). What I kept only for myself lies behind "My album" (`app/mine.tsx`).
+- An account that was begun on this phone only (no email, possible until 1.0.1) becomes a real one
+  without losing anything (`session.keep`).
 - **Out of sight** (`features/Room.tsx`, `InSight` in `data/index.ts`): the rooms stay mounted under
   the chat, so coming back is instant. But they do not listen there. Measured on the emulator while
   somebody writes quickly: Home used to be redrawn 29 times behind the chat, now not at all, and a
@@ -165,12 +170,21 @@ become a couple, sheets and slips, hearts and confetti, and the lock.
   them, and a line that is emptied after Enter takes a letter of the next word along.
   `lib/typed.ts` knows what was meant, by the time of the finger, and its test types 70
   ways, faster than anybody can. Whoever takes a text gives back a function: first the line
-  becomes empty, then the work is done.
+  becomes empty, then the work is done. Android measures a field again when somebody types, but
+  not when we empty it: so an emptied field gets the height of one line until the next letter.
+  Without that the strip in the chat stayed as tall as the long message that had just left.
+- **Opening a page**: `enter()` (`lib/enter.ts`), and `toChat()` for the chat. A phone that is
+  still thinking hears three taps in the same moment, and `router.push` lays three pages on top
+  of each other. All of them listen, and draw every message again.
+- **Two phones never agree what time it is.** What happens right now ("is writing", "here now",
+  what has just come) is judged by when it is heard, never by the time that was sent along
+  (`data/live.ts`, `chat/fresh.ts`). What must stay in order gets a time that is never before the
+  newest thing that lies there already (`nextAt` in `data/receipts.ts`).
 
 ## Chat
 
 `chat/rows.ts` (pure, tested) turns documents into rows: days, groups, quotes,
-reactions, ticks. A chosen photo lies in the chat in the same moment, shown
+reactions, ticks. It also knows how tall every row will be. A chosen photo lies in the chat in the same moment, shown
 straight from the phone's own photos (`chat/develop.ts`), while the smaller copy
 that travels is made behind it. The message gets the same id, so the print never
 blinks, and what was not ready when the app was closed is finished the next time.
@@ -184,7 +198,22 @@ read. Each person has one page, `seen:<uid>`: `got` is written by the session wh
 arrives, also while the app is closed, and `upTo` by the chat page when somebody really looks at it.
 Both are times of messages, so they come from one clock only. A photo has left the phone when all of
 it is up, not when its words are. The ticks stand under the last of a few messages said in one breath,
-like the time, and wherever the next one is not as far.
+like the time, and beside any other one if the next is not as far. Beside, not below: how far something
+has come must never move what lies on the page.
+
+**When the page moves** is decided in one place, `chat/Held.tsx`, on the animation thread. Either it lies
+at its end: then it stays there, softly, whatever is said and wherever the keyboard goes. Or a finger has
+moved it away from there: then nothing moves it but a finger, and the keyboard by exactly as much as that
+has grown (the keyboard library's own list takes a change of height for a keyboard that opens). What came
+in the meantime is counted on the button that leads back. Until version 1.0.2 four effects with timers
+scrolled to the end, each for a good reason. Two messages from the other side moved the page ten times, up
+and down, while somebody was reading further up. Never call `scrollToEnd` from an effect again.
+
+**How tall things are.** The list (FlashList) takes 200 points for whatever it has not measured yet, and does
+not think again about what lies further up. A chat opens at its end, so whoever scrolled up met messages that
+shrank from 200 to 43 points under their finger. `tallOf` in `chat/rows.ts` works out the real height, down to
+the line breaks, with the widths of the letters out of our font, and `chat/guess.ts` hands it to the list. A
+test holds the numbers to what a phone has measured. If you change `Slip.tsx`, change `tallOf` with it.
 
 ## The map
 
@@ -264,11 +293,11 @@ Widgets, notifications and the closed app: [src/features/out/README.md](../src/f
 
 ## Tests
 
-- `tests/unit` (107): encryption, store, dates, the calendar, typing, readable colours, the village, the
+- `tests/unit` (129): encryption, store, dates, the calendar, typing, two clocks that do not agree, readable colours, the village, the
   marbled paper, reminders, chat rows, street tiles and ways, game rules, what
   notifications say, films on their way out, cutting a profile photo, and that
   every spring names its mass. A few seconds.
-- `tests/cloud` (52): real accounts on a local Firebase. Signing up, codes, two
+- `tests/cloud` (65): real accounts on a local Firebase. Signing up, codes, two
   people entering codes at once, syncing, offline, breaking up, lost passwords,
   a phone-only account that becomes a real one, an old phone that must not write
   over newer pages, every game between two phones played to its end with a stopwatch,

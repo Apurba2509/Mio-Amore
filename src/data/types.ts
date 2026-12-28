@@ -56,6 +56,8 @@ export interface DocMap {
   home: { since?: Day; bay?: number; song?: string; motto?: string };
   /** What I call them. Private to me. */
   nick: { name: string };
+  /** The code I have given out last. Private to me: only so that my next phone knows it too. */
+  code: { c: string };
   /** Whom I belong with. Private to me, id: pair:<uid>. A phone that was signed out when it ended knows from this what is not mine alone. */
   pair: { couple: string };
 

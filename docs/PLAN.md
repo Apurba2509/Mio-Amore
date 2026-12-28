@@ -14,14 +14,15 @@ accounts), **seen in the browser**, **tested** (automatic tests only), **built**
 | --- | --- |
 | iPhone and Android from one React Native project | Android **seen** on an emulator, a real phone is next. iPhone: **set aside** by Apurba on 27 December 2026. The code is there and stays, nobody has ever run it |
 | Sign up, get a code, partner enters it, a couple | **Seen on Android**, with the celebration on both sides. Signing out and in again: everything goes, and everything comes back |
-| Optional login | **Seen**: "Just look around", or an account on this phone only that becomes real later |
+| Optional login | **Seen on Android**: "Just look around", also after signing up, and after a break-up without losing the account |
+| With nobody: the first page, not an empty house | **Seen on Android** on 28 December 2026: before your person comes, and after a break-up on both phones. Begin, their code, my account, or the harbour with the pretend Amore, who answers in the chat. If your person joins in the middle of that, the celebration begins. **Tested** with two accounts |
 | Her name added later | "Amore" until then: `partnerFallback` in `brand.json` |
-| Texts | **Seen on Android**: text, photos both ways, voice, drawer, "Write back" from a notification, writing without a signal (it arrives about 3 seconds after the signal is back). Stickers, folded notes, reactions, replies: **seen in the browser**. Messages for later: written and put aside **on Android**, arriving on time is **tested** |
+| Texts | **Seen on Android**: text, photos both ways, voice, drawer, "Write back" from a notification, writing without a signal (it arrives about 3 seconds after the signal is back), stickers, folded notes, drawings, answers. Two real people used it for the first time on 28 December 2026, and what they found is mended in 1.0.2: the page that went up and down by itself, the strip that stayed huge after a long message. Reactions: **seen in the browser**. Messages for later: written and put aside **on Android**, arriving on time is **tested** |
 | Cute moments | **Seen on Android**: album, letters that unfold, a note for the other one's home screen, kisses with the app closed |
 | Live map, both walking, distance, time, the way | **Seen on Android**: real streets, both faces, on foot and by car, also with the app put away |
 | Mini games | All seven **seen on Android**, played to the end against a second account, live. Fingertips too |
 | Games through the server, each on their own phone | **Seen on Android**, and **tested**: every game between two accounts, played as fast as they can, both writing at once, one going away and coming back |
-| "What is it?" as one knows it from Scribble | **Seen on Android**: 160 single words, three to choose from, 90 seconds, a letter or two that show up, a line to talk, "so close!" |
+| "What is it?" as one knows it from Scribble | **Seen on Android**: almost 500 single words, three to choose from by chance, and none comes again before all others had their turn. 90 seconds, a letter or two that show up. What is said lies below the drawing, the same on both phones: whose face, on their paper, a wrong guess crossed out, "so close!", "yes!". One word is a guess, a sentence is just talk |
 | Short instructions for every game | **Seen on Android**: the first time by themselves, later behind the "?" |
 | Small Instagram: photos, films, following couples | **Seen on Android**: window, film made small and posted in the background. Following, asking, blocking: **tested**, and seen with the pretend couples |
 | Meticulously designed notifications | **Seen on Android**, with their otter's face or their photo, quiet at night, kiss back, write back. Within seconds since 28 December 2026: the push key is in place, Google confirmed the knock, and Apurba's own phone rang. Without the key it is about 15 minutes |
@@ -31,7 +32,7 @@ accounts), **seen in the browser**, **tested** (automatic tests only), **built**
 | For both, only me, or a surprise | Dates, letters, photos: **tested**. The choice when posting to the square: **seen on Android** |
 | Own photo instead of the otter | **Seen on Android**, everywhere a face is shown |
 | No AI look, crafted | A rule for every screen: docs/DESIGN.md |
-| Smooth, familiar to our generation | Measured on the emulator, frames a second while scrolling: Home 51, chat 47 to 58, album 57, Together 50, the gelato game 55. While somebody writes quickly, a letter is heard after 25 ms (270 before 28 December). Back from another app, the first message is with the other one in under a second (up to 14 before). A real phone is next |
+| Smooth, familiar to our generation | Measured on the emulator, frames a second while scrolling: Home 51, chat 58 to 60, album 57, Together 50, the gelato game 55. While somebody writes quickly, a letter is heard after 25 ms (270 before 28 December). Back from another app, the first message is with the other one in under a second (up to 14 before). Seven hard flings through hundreds of old messages leave the page empty for 0.4 of 10 seconds (6 before 1.0.2) |
 | Small phones | **Seen on Android** at 360 points wide: the rooms, and the long sheets, where the main button always stays in sight |
 | Uploading never feels like waiting | **Seen on Android**: a photo lies in the chat at once, a post is in the feed at once and goes on by itself with the app closed |
 | Production ready: Firebase, Expo, git | Firebase: accounts, database in Mumbai and rules are live, the Android app is registered. Expo: project, recipe for the stores (`eas.json`) and settings are there, no build has been made there yet. Git: a fresh copy installs from zero and passes every check, and GitHub repeats them after every push |
@@ -49,7 +50,7 @@ partner's account again. The partner was `tests/robot.ts`.
 1. How it feels day after day on a real phone: speed, sounds, the widgets on that phone's own
    home screen, the map outdoors. Some makers stop apps in the background; if news come
    late, look for "battery" in the phone's settings for the app.
-2. Two real people, each with a phone.
+2. Two real people, each with a phone: begun on 28 December 2026. Whatever they stumble over comes first.
 3. Everything that needs money or a store: docs/SETUP.md step 5.
 
 To try two people on one computer: `tests/robot.ts` is a second person made of code. It

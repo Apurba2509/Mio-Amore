@@ -1,5 +1,6 @@
 /** Everything that leaves from the chat goes out through here. */
 import { blobs, gifts, live, store } from '@/data';
+import { nextAt } from '@/data/receipts';
 import type { DocMap } from '@/data/types';
 import { choosePhotos, takePhoto } from '@/features/photos';
 import { feel } from '@/feel';
@@ -27,7 +28,7 @@ function said(left: boolean) {
 /** `opens` keeps it to myself until then. */
 export function say(body: Body, o: { re?: string; opens?: number } = {}) {
   const later = o.opens && o.opens > Date.now() + 5000 ? o.opens : 0;
-  const d = store.put('msg', { ...body, ...(o.re ? { re: o.re } : {}) }, { me: !!later });
+  const d = store.put('msg', { ...body, ...(o.re ? { re: o.re } : {}) }, { me: !!later, at: nextAt(store.list('msg')) });
   if (later) gifts.wrap(d.id, later, false);
   said(!later);
   return d;

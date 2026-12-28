@@ -1,25 +1,29 @@
 /**
  * What is it? One draws, the other one sees it grow, stroke by stroke, and guesses. If both sit at
  * the table there is a clock, and letters show up on the way. If one of you is away nobody hurries:
- * the drawing waits. What you say to each other lies next to it on small strips of paper.
+ * the drawing waits. What you say to each other lies below it, the same on both phones: whose face,
+ * on their paper, and what became of a guess.
  */
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
-import Animated, { FadeIn, ZoomIn } from 'react-native-reanimated';
+import Animated, { Easing, FadeIn, useAnimatedStyle, useSharedValue, withDelay, withTiming, ZoomIn } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 
-import { kv, store, useLive, useSession } from '@/data';
+import { kv, type Someone, store, useLive, useSession } from '@/data';
 import type { Doc, Drawing } from '@/data/types';
 import { DoodlePad, InkLive, InkView } from '@/features/chat/Ink';
+import { papers } from '@/features/chat/look';
 import { buzz, feel } from '@/feel';
+import { Face } from '@/paper/Face';
 import { Field, type Give, type Input, Shake, type Take } from '@/paper/forms';
 import { Fibre, Ink, Press, rest, Stitched, usePaper } from '@/paper/kit';
 import { ask, slip } from '@/paper/Over';
+import type { CardName } from '@/paper/theme';
 import { useAwake } from '@/scene/clock';
 
 import { Fuse } from '../Fuse';
-import { type End, sameWord } from '../rules';
-import { agree, choices, type Clock, close, given, LATER, remaining, ROUND, SHOWS, SORTS, tells, turn } from '../scribble';
+import type { End } from '../rules';
+import { agree, type Clock, close, core, given, heardAs, LATER, offer, remaining, ROUND, SHOWS, SORTS, tells, turn } from '../scribble';
 import { overOf, sheetOf } from '../table';
 import type { Playing } from '../useGame';
 
@@ -47,18 +51,20 @@ interface Line {
   id: string;
   mine: boolean;
   text: string;
-  how?: 'right' | 'close';
+  /** What became of it, if it was a guess. */
+  how?: 'right' | 'close' | 'wrong';
 }
 function linesOf(moves: Doc<'move'>[], uid: string, word?: string): Line[] {
   return moves.flatMap((m): Line[] => {
     const { guess, say } = m.d.v as Drawn;
     if (say) return [{ id: m.id, mine: m.by === uid, text: say }];
-    if (guess) return [{ id: m.id, mine: m.by === uid, text: guess, how: !word ? undefined : sameWord(guess, word) ? 'right' : close(guess, word) ? 'close' : undefined }];
-    return [];
+    if (!guess) return [];
+    const as = word ? heardAs(guess, word) : 'talk';
+    return [{ id: m.id, mine: m.by === uid, text: guess, how: as === 'talk' ? undefined : as === 'right' ? 'right' : close(core(guess), word!) ? 'close' : 'wrong' }];
   });
 }
 
-export function DrawBoard({ p }: { p: Playing }) {
+export function DrawBoard({ p, onWord }: { p: Playing; /** What I am drawing right now. It stands between the two of us, where I see it all the time. */ onWord: (word?: string) => void }) {
   const { game, moves, uid, them } = p;
   const page = game && sheetOf(game, moves);
   const first = page?.d.v as Drawn | undefined;
@@ -69,7 +75,7 @@ export function DrawBoard({ p }: { p: Playing }) {
   if (!game) return null;
   const drawer = game.d.setup.first === uid;
   const over = overOf(game, moves, uid, them.uid);
-  if (drawer && !over && (!first || first.open)) return <Easel p={p} first={first} lines={lines} />;
+  if (drawer && !over && (!first || first.open)) return <Easel p={p} first={first} lines={lines} onWord={onWord} />;
   if (!first || !page) return <Choosing id={game.id} name={them.name} />;
   return <Paper p={p} first={first} stamp={page.up} lines={lines} drawer={drawer} live={live && !drawer} over={over} />;
 }
@@ -97,19 +103,45 @@ function Choosing({ id, name }: { id: string; name: string }) {
 
 /* ---------------------------------------------------------- what is said */
 
-/** The last few things that were said. Always as high, so nothing jumps while a finger draws or writes. */
-const Strips = memo(function Strips({ lines, most, name }: { lines: Line[]; most: number; name: string }) {
+/** A pencil goes over it: not this one. */
+function Crossed({ color }: { color: string }) {
+  const p = useSharedValue(0);
+  useEffect(() => {
+    p.set(withDelay(260, withTiming(1, { duration: 200, easing: Easing.out(Easing.quad) })));
+  }, [p]);
+  const a = useAnimatedStyle(() => ({ transform: [{ rotate: '-1.6deg' }, { scaleX: p.get() }] }));
+  return <Animated.View style={[s.crossed, { backgroundColor: color }, a]} />;
+}
+
+const LINE = 35;
+/** The last few things that were said, the newest at the bottom, like in the chat. Always as high, so nothing jumps while a finger draws or writes. */
+const Talk = memo(function Talk({ lines, most, me, them, empty }: { lines: Line[]; most: number; me: Someone; them: Someone; /** As long as nobody has said anything. */ empty?: string }) {
   const t = usePaper();
+  const tone: Record<'mine' | 'theirs', CardName> = useMemo(() => papers(me.look.dye, them.look.dye), [me.look.dye, them.look.dye]);
   return (
-    <View style={[s.strips, { height: most * 33 }]}>
+    <View style={[s.lines, { height: most * LINE }]}>
+      {!lines.length && empty ? (
+        <Ink kind="small" faint center style={s.nothing}>
+          {empty}
+        </Ink>
+      ) : null}
       {lines.slice(-most).map((l) => {
-        const c = l.how === 'right' ? t.sage : l.how === 'close' ? t.butter : l.mine ? t.marina : t.blush;
+        const c = t[tone[l.mine ? 'mine' : 'theirs']];
+        const word = l.how === 'close' ? 'so close!' : l.how === 'right' ? 'yes!' : undefined;
         return (
-          <Animated.View key={l.id} entering={ZoomIn.springify().mass(0.6).damping(13).stiffness(240)} style={[s.strip, { backgroundColor: c.bg, alignSelf: l.mine ? 'flex-end' : 'flex-start', transformOrigin: l.mine ? 'right' : 'left' }, rest(t, 1)]}>
-            <Ink kind="small" color={c.ink} numberOfLines={1} accessibilityLabel={`${l.mine ? 'You' : name}: ${l.text}${l.how === 'close' ? ', so close' : ''}`}>
-              {l.text}
-              {l.how === 'close' ? '  so close!' : ''}
-            </Ink>
+          <Animated.View key={l.id} entering={ZoomIn.springify().mass(0.6).damping(13).stiffness(240)} accessible accessibilityLabel={`${l.mine ? 'You' : them.name}: ${l.text}${l.how ? `, ${word ?? 'no'}` : ''}`} style={[s.said, l.mine ? s.mine : s.theirs]}>
+            <Face who={l.mine ? me : them} size={28} />
+            <View style={[s.strip, { backgroundColor: c.bg }, rest(t, 1)]}>
+              <Ink kind="small" color={c.ink} numberOfLines={1} style={l.how === 'wrong' && s.wrong}>
+                {l.text}
+              </Ink>
+              {l.how === 'wrong' ? <Crossed color={c.ink} /> : null}
+            </View>
+            {word ? (
+              <Ink kind="bold" color={l.how === 'right' ? (t.night ? '#A9C08C' : '#4F6B35') : t.night ? '#E9C46A' : '#8A6312'} numberOfLines={1}>
+                {word}
+              </Ink>
+            ) : null}
           </Animated.View>
         );
       })}
@@ -135,19 +167,39 @@ function Say({ value, onChange, onSend, placeholder, n, field }: { value: string
 
 /* ------------------------------------------------------------- who draws */
 
+const OFFERED = 'page:words';
+/** Everything the two of us have drawn, whoever it was, and everything that was offered to me, the oldest first. */
+function had(): string[] {
+  const tables = new Set(store.list('game').filter((g) => g.d.g === 'draw').map((g) => g.id));
+  const drawn = store.list('move').flatMap((m) => (tables.has(m.d.game) ? (m.d.v as Drawn | undefined)?.word ?? [] : []));
+  return [...drawn, ...(JSON.parse(kv.get(OFFERED) ?? '[]') as string[])];
+}
+/** Three words nobody here has had yet. They stay on the table until one of them is drawn. */
+function deal(place: string): string[] {
+  const three = offer(had());
+  kv.set(OFFERED, JSON.stringify([...(JSON.parse(kv.get(OFFERED) ?? '[]') as string[]), ...three].slice(-400)));
+  kv.set(place, JSON.stringify({ three }));
+  return three;
+}
+
 /** Where I draw. What I have done so far is kept on my phone, and if the other one is at the table, they see it grow. */
-function Easel({ p, first, lines }: { p: Playing; first?: Drawn; lines: Line[] }) {
+function Easel({ p, first, lines, onWord }: { p: Playing; first?: Drawn; lines: Line[]; onWord: (word?: string) => void }) {
   const t = usePaper();
-  const { width } = useWindowDimensions();
-  const { game, them, sketch, tell, end } = p;
+  const { width, height } = useWindowDimensions();
+  const { game, me, them, sketch, tell, end } = p;
   const id = game!.id;
   const awake = useAwake();
   const there = useThere(id);
   const draft = `page:sheet:${id}`;
-  const [begun] = useState<Drawn>(() => (JSON.parse(kv.get(draft) ?? 'null') as Drawn | null) ?? { word: first?.word, ink: first?.ink, left: first?.left });
+  const [{ three: lying, ...begun }] = useState<Drawn & { three?: string[] }>(() => ({ word: first?.word, ink: first?.ink, left: first?.left, ...(JSON.parse(kv.get(draft) ?? 'null') as Drawn | null) }));
   const [word, setWord] = useState(begun.word);
-  const [others, setOthers] = useState(0);
-  const sheet = useRef(begun);
+  useEffect(() => {
+    onWord(word);
+    return () => onWord(undefined);
+  }, [onWord, word]);
+  // The same three for as long as this table is open, also when I leave it and come back.
+  const [three, setThree] = useState<string[]>(() => (begun.word ? [] : lying ?? deal(draft)));
+  const sheet = useRef<Drawn>(begun);
 
   // The clock runs while both of you are here, and only then.
   const [clock, setClock] = useState<Clock>({ left: begun.left ?? ROUND, since: 0 });
@@ -197,8 +249,6 @@ function Easel({ p, first, lines }: { p: Playing; first?: Drawn; lines: Line[] }
     kv.set(draft, JSON.stringify({ ...sheet.current, left: remaining(now.current) }));
     if (runs) show();
   }, [draft, runs, show]);
-  const { seed } = game!.d.setup;
-  const three = useMemo(() => choices(seed, others), [others, seed]);
 
   // What they say can be heard, but the hand need not stop for it.
   const theirs = lines.filter((l) => !l.mine);
@@ -220,8 +270,9 @@ function Easel({ p, first, lines }: { p: Playing; first?: Drawn; lines: Line[] }
     }
     feel.tap();
     setText('');
-    setWriting(false);
+    // First the keyboard goes, then the line. The other way round it can stay, and writes to nobody.
     Keyboard.dismiss();
+    setTimeout(() => setWriting(false), 90);
     return () => tell({ say: x.trim() } satisfies Drawn);
   };
 
@@ -246,43 +297,24 @@ function Easel({ p, first, lines }: { p: Playing; first?: Drawn; lines: Line[] }
             </Ink>
           </View>
         ))}
-        <Stitched title="Three others" color={t.faint} onPress={() => { feel.paper(); setOthers(others + 1); }} style={s.mid} />
+        <Stitched title="Three others" color={t.faint} onPress={() => { feel.paper(); setThree(deal(draft)); }} style={s.mid} />
         <Ink kind="small" faint center>
           {there ? `The clock begins as soon as you choose. You have ${ROUND} seconds.` : `${them.name} is not here right now. Take your time, the drawing waits.`}
         </Ink>
       </View>
     );
   }
-  const last = theirs.at(-1);
   const wide = Math.min(width - 44, 460);
   return (
     <View style={s.easel}>
-      <Ink kind="h2">Draw “{word}”</Ink>
       {there ? <Fuse clock={clock} width={wide} /> : <Ink kind="small" faint style={s.calm}>{them.name} is not here. No clock, take your time.</Ink>}
-      <View style={s.hears}>
-        {last ? <Strips lines={[last]} most={1} name={them.name} /> : <Ink kind="small" faint>{there ? `${them.name} sees every stroke, and may guess already.` : `${them.name} can guess as soon as you have sent it.`}</Ink>}
-      </View>
       <DoodlePad
         plain
         to={them.name}
         start={begun.ink}
         onChange={changed}
-        middle={there ? (
-          <View style={s.quick}>
-            {QUICK.map((q, i) => (
-              <Press key={q} label={`Say ${q}`} tilt={i - 1} onPress={() => say(q)?.()} style={[s.bit, { backgroundColor: [t.marina, t.butter, t.blush][i].bg }, rest(t, 1)]}>
-                <Ink kind="small" color={[t.marina, t.butter, t.blush][i].ink}>
-                  {q}
-                </Ink>
-              </Press>
-            ))}
-            <Press label="Say something else" onPress={() => setWriting(!writing)} style={[s.bit, { backgroundColor: t.cream.bg }, rest(t, 1)]}>
-              <Ink kind="small" color={t.cream.ink}>
-                ...
-              </Ink>
-            </Press>
-          </View>
-        ) : undefined}
+        // They see every stroke as it is. There is nothing to send.
+        middle={there ? <View /> : undefined}
         onDone={(ink) => {
           clearTimeout(timer.current);
           timer.current = undefined;
@@ -291,7 +323,26 @@ function Easel({ p, first, lines }: { p: Playing; first?: Drawn; lines: Line[] }
           sketch({ word, ink } satisfies Drawn);
         }}
       />
-      {writing && there ? <Writing value={text} onChange={setText} onSend={say} n={n} /> : null}
+      {there || lines.length ? <Talk lines={lines} most={height < 780 ? 1 : height < 900 ? 2 : 3} me={me} them={them} empty={`${them.name} sees every stroke, and may guess already.`} /> : <Ink kind="small" faint center>{them.name} can guess as soon as you have sent it.</Ink>}
+      {!there ? null : writing ? <Writing value={text} onChange={setText} onSend={say} n={n} /> : (
+        <View style={s.quick}>
+          <Ink kind="small" soft numberOfLines={1} style={s.tell}>
+            Tell {them.name}:
+          </Ink>
+          {QUICK.map((q, i) => (
+            <Press key={q} label={`Tell ${them.name}: ${q}`} tilt={i - 1} onPress={() => say(q)?.()} style={[s.bit, { backgroundColor: t.cream.bg }, rest(t, 1)]}>
+              <Ink kind="small" color={t.cream.ink}>
+                {q}
+              </Ink>
+            </Press>
+          ))}
+          <Press label={`Write something to ${them.name}`} onPress={() => setWriting(true)} style={[s.bit, { backgroundColor: t.cream.bg }, rest(t, 1)]}>
+            <Svg width={20} height={19} viewBox="0 0 20 19">
+              <Path d="M3.4 15.8L4.4 11.6L13.6 2.4C14.4 1.6 15.6 1.7 16.4 2.5C17.2 3.3 17.3 4.5 16.5 5.3L7.4 14.6ZM11.8 4.4L14.6 7.2" stroke={t.cream.ink} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+            </Svg>
+          </Press>
+        </View>
+      )}
     </View>
   );
 }
@@ -302,7 +353,7 @@ function Writing(o: { value: string; onChange: (s: string) => void; onSend: Take
     const f = setTimeout(() => field.current?.focus(), 80);
     return () => clearTimeout(f);
   }, []);
-  return <Say {...o} field={field} placeholder="say something, but not the word" />;
+  return <Say {...o} field={field} placeholder="a hint, not the word" />;
 }
 
 /* ------------------------------------------------------------ who guesses */
@@ -335,7 +386,7 @@ function Slots({ word, known }: { word: string; known: Set<number> }) {
 function Paper({ p, first, stamp, lines, drawer, live, over }: { p: Playing; first: Drawn; /** When it was last sent. */ stamp: number; lines: Line[]; drawer: boolean; live: boolean; over?: End }) {
   const t = usePaper();
   const { width, height } = useWindowDimensions();
-  const { game, uid, them, moves, tell, end } = p;
+  const { game, uid, me, them, moves, tell, end } = p;
   const id = game!.id;
   const awake = useAwake();
   const there = useThere(id);
@@ -395,8 +446,12 @@ function Paper({ p, first, stamp, lines, drawer, live, over }: { p: Playing; fir
       return void slip({ keep: 'poke', title: 'That would tell it', body: 'Say what you like, but not the word.' });
     }
     setText('');
-    if (over || drawer) return () => tell({ say: x } satisfies Drawn);
-    const right = sameWord(x, word);
+    const as = over || drawer ? 'talk' : heardAs(x, word);
+    if (as === 'talk') return () => {
+      feel.tap();
+      tell({ say: x } satisfies Drawn);
+    };
+    const right = as === 'right';
     // The guess itself says that it was right, and when. So even if the other phone calls time in the same moment, it counts.
     const score = right && clock ? { score: Math.max(1, Math.round(ROUND - remaining(clock))) } : {};
     return () => {
@@ -404,11 +459,8 @@ function Paper({ p, first, stamp, lines, drawer, live, over }: { p: Playing; fir
       if (right) {
         Keyboard.dismiss();
         end({ won: uid, ...score });
-      } else if (close(x, word)) feel.tap();
-      else {
-        feel.oops();
-        setN((k) => k + 1);
-      }
+        // Not right is nothing bad. A pencil goes over it, and one guesses on.
+      } else feel.tap();
     };
   };
   // It lies close to the line one writes on, and a thumb is wide.
@@ -441,8 +493,8 @@ function Paper({ p, first, stamp, lines, drawer, live, over }: { p: Playing; fir
         </Animated.View>
       ) : drawer ? null : <Slots word={word} known={known} />}
       <View style={[s.talk, { width: Math.min(width - 44, 420) }]}>
-        <Strips lines={lines} most={low || over ? 2 : 3} name={them.name} />
-        <Say value={text} onChange={setText} onSend={go} n={n} placeholder={over ? 'say something' : drawer ? `a hint for ${them.name}?` : 'it is a...'} />
+        <Talk lines={lines} most={low || over ? 2 : 3} me={me} them={them} empty={over || drawer ? undefined : 'Guess as often as you like. You can also just talk.'} />
+        <Say value={text} onChange={setText} onSend={go} n={n} placeholder={over ? 'say something' : drawer ? `a hint for ${them.name}?` : 'type your guess'} />
       </View>
       {over || drawer || first.open ? null : <Stitched title="Tell me" color={t.faint} onPress={() => void giveUp()} style={s.give} />}
     </Animated.View>
@@ -458,13 +510,20 @@ const s = StyleSheet.create({
   give: { alignSelf: 'center', marginTop: 14 },
   under: { ...StyleSheet.absoluteFill, overflow: 'hidden', pointerEvents: 'none' },
   easel: { gap: 6 },
-  // The clock and this line are as high as each other, and so are a strip and the words in its place.
+  // The clock and this line are as high as each other.
   calm: { height: 26, paddingTop: 3 },
-  hears: { height: 33, justifyContent: 'center', marginBottom: 2 },
-  quick: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  bit: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 2 },
-  strips: { justifyContent: 'flex-end', gap: 5, overflow: 'visible' },
-  strip: { maxWidth: '88%', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 2 },
+  // As high as the line to write on, which takes its place.
+  quick: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, height: 50 },
+  tell: { flexShrink: 1 },
+  bit: { paddingHorizontal: 11, paddingVertical: 7, borderRadius: 2 },
+  lines: { justifyContent: 'flex-end', gap: 5, marginBottom: 6, overflow: 'visible' },
+  nothing: { paddingBottom: 6 },
+  said: { flexDirection: 'row', alignItems: 'center', gap: 6, height: LINE - 5, maxWidth: '100%' },
+  mine: { alignSelf: 'flex-end', flexDirection: 'row-reverse', transformOrigin: 'right' },
+  theirs: { alignSelf: 'flex-start', transformOrigin: 'left' },
+  strip: { flexShrink: 1, paddingHorizontal: 12, paddingVertical: 5, borderRadius: 2 },
+  wrong: { opacity: 0.75 },
+  crossed: { position: 'absolute', left: 7, right: 7, top: '58%', height: 1.7, borderRadius: 1, transformOrigin: 'left' },
   write: { paddingRight: 48 },
   send: { position: 'absolute', right: 2, bottom: 10, width: 40, height: 36, alignItems: 'center', justifyContent: 'center' },
   dim: { opacity: 0.6 },

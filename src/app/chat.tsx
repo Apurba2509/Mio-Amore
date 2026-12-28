@@ -1,26 +1,30 @@
 /** The two of you, talking. */
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
-import { Redirect, router, useLocalSearchParams } from 'expo-router';
+import { Redirect, router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, type ScrollViewProps, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { KeyboardChatScrollView, type KeyboardChatScrollViewRef, KeyboardStickyView } from 'react-native-keyboard-controller';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { KeyboardStickyView, useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
 import Animated, { FadeIn, FadeOut, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
 import { store, useDoc, useList, useLiveIs, useMe, useSession, useThem, useUploading, useWaiting } from '@/data';
-import { newestOf } from '@/data/receipts';
+import { newestOf, saidAt } from '@/data/receipts';
 import type { Day } from '@/data/types';
 import { Composer } from '@/features/chat/Composer';
+import { wasBorn } from '@/features/chat/fresh';
+import '@/features/chat/guess';
+import { useHeld } from '@/features/chat/Held';
 import { papers } from '@/features/chat/look';
 import { type Holding, Menu } from '@/features/chat/Menu';
-import { type Msg, type Row, rowsOf } from '@/features/chat/rows';
+import { kindOf, type Msg, type Row, rowsOf } from '@/features/chat/rows';
 import { asMessage, useRolls } from '@/features/chat/develop';
 import { onSent, reactTo, say } from '@/features/chat/send';
 import { Slip, type SlipProps } from '@/features/chat/Slip';
 import { Strung, whereabouts } from '@/features/chat/Strung';
 import { hush, thenPlay } from '@/features/chat/voice-box';
+import { warm } from '@/features/chat/warm';
 import { Writing } from '@/features/chat/Writing';
 import { feel } from '@/feel';
 import { useArrived } from '@/lib/arrived';
@@ -29,7 +33,12 @@ import { burst } from '@/paper/Burst';
 import { Fibre, Ink, Keep, Press, rest, usePaper } from '@/paper/kit';
 import { useAwake } from '@/scene/clock';
 
-const PAGE = 90;
+/** So many messages lie on the page at first, and so many more come each time somebody gets near the oldest. Only a few of them are ever drawn. */
+const PAGE = 800;
+/** So far beyond the edges slips are drawn already: at first, so that the chat opens at once, and later, so that nobody who scrolls fast overtakes them. */
+const AHEAD = [250, 420];
+/** Between the last message and the strip, besides the room that every last one of a few has below it. */
+const AIR = 5;
 const FIRST = ['I was just thinking of you', 'What did you eat today?', 'Guess what'];
 
 const DayMark = memo(function DayMark({ day }: { day: Day }) {
@@ -45,11 +54,17 @@ const DayMark = memo(function DayMark({ day }: { day: Day }) {
   );
 });
 
-export default function Chat() {
+/** One page for every couple. The chat that got ready for the pretend partner never opens for a real one, nor one for somebody who has gone. */
+export default function Page() {
+  const { couple } = useSession();
+  return <Chat key={couple?.id ?? 'nobody'} />;
+}
+
+function Chat() {
   const { demo, status, uid = '' } = useSession();
   const t = usePaper();
   const inset = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width, fontScale } = useWindowDimensions();
   const me = useMe();
   const them = useThem();
   const all = useList('msg');
@@ -63,9 +78,16 @@ export default function Chat() {
   const awake = useAwake();
 
   /* --------------------------------------------------------------- the page */
-  const [many, setMany] = useState(PAGE);
+  // The oldest message on the page, by its time. New ones are added below, and none ever falls out above:
+  // everything would move up by as much as that one was tall.
+  const [since, setSince] = useState(() => store.list('msg').at(-PAGE)?.at ?? 0);
+  const earlier = useCallback(() => setSince((was) => {
+    const msgs = store.list('msg');
+    const i = msgs.findIndex((m) => m.at >= was);
+    return i > 0 ? msgs[Math.max(0, i - PAGE)].at : was;
+  }), []);
   const rows = useMemo(() => rowsOf({
-    msgs: [...all.slice(-many), ...rolls.filter((r) => r.by === uid && !store.get(r.id)).map(asMessage)], reacts, me: uid, theirs: theirSeen,
+    msgs: [...(since ? all.filter((m) => m.at >= since) : all), ...rolls.filter((r) => r.by === uid && !store.get(r.id)).map(asMessage)], reacts, me: uid, theirs: theirSeen,
     // A photo has not arrived with its words. It is on its way until all of it is up, or it could get
     // lost with this phone. With the pretend couple nothing ever goes up.
     waits: ({ id, d }) => {
@@ -74,16 +96,37 @@ export default function Chat() {
     },
     get: (id) => store.get<'msg'>(id),
     opens: (id) => wrapped.find((g) => g.d.of === id)?.d.opens,
-  }), [all, demo, many, reacts, rolls, theirSeen, them.here, uid, unsent, uploading, wrapped]);
+  }), [all, demo, reacts, rolls, since, theirSeen, them.here, uid, unsent, uploading, wrapped]);
   const list = useRef<FlashListRef<Row>>(null);
+  const sort = useMemo(() => {
+    const sheet = { wide: width, scale: fontScale };
+    return (r: Row) => kindOf(r, sheet);
+  }, [fontScale, width]);
   const paper = useMemo(() => papers(me.look.dye, them.look.dye), [me.look.dye, them.look.dye]);
 
-  /** Down to the newest. More than once, because a photo only knows how tall it is a moment later. */
-  const settle = useCallback(() => {
-    const later = [30, 220, 560].map((ms) => setTimeout(() => void list.current?.scrollToEnd({ animated: true }), ms));
-    return () => later.forEach(clearTimeout);
-  }, []);
-  const atEnd = useRef(true);
+  const foot = Math.max(inset.bottom, 8);
+  const sunk = foot - 6;
+  const [low, setLow] = useState(true);
+  const [stuck, setStuck] = useState(true);
+  // When this page moves is decided in there, and nowhere else.
+  const held = useHeld({ room: 64 + foot + AIR, sunk, onLow: setLow, onStuck: setStuck });
+  // Whatever is about to change on it, it goes along softly.
+  useLayoutEffect(() => held.expect(), [held, rows]);
+  useEffect(() => {
+    if (awake) held.hold();
+  }, [awake, held]);
+  const near = useRef({ low, stuck });
+  useEffect(() => {
+    near.current = { low, stuck };
+  }, [low, stuck]);
+  /** To the newest, from wherever I was reading. */
+  const toEnd = useCallback(() => {
+    if (near.current.low) return held.down();
+    // From far away the list first has to lay out what lies there. It knows how.
+    held.leave();
+    list.current?.scrollToEnd({ animated: true });
+    setTimeout(held.down, 420);
+  }, [held]);
 
   /* ------------------------------------------------------ what comes and goes */
   const [sent, setSent] = useState(0);
@@ -92,21 +135,22 @@ export default function Chat() {
     // What is kept for later does not run along the string yet.
     if (left) setSent((n) => n + 1);
     // Wherever I was reading, my own words bring me back down.
-    settle();
-  }), [settle]);
-  const last = all[all.length - 1];
-  const known = useRef(last?.id);
-  useEffect(() => {
-    if (!last || last.id === known.current) return;
-    known.current = last.id;
-    if (last.by !== uid && Date.now() - last.at < 60_000) {
-      setCame((n) => n + 1);
-      if (awake) feel.receive();
-      if (atEnd.current) settle();
-    }
-  }, [awake, last, settle, uid]);
-  // Reading is told once, and only while the page is really in front of me.
+    toEnd();
+  }), [toEnd]);
   const newest = useMemo(() => newestOf(all, them.uid), [all, them.uid]);
+  const known = useRef(newest);
+  /** Came while I was reading further up. Nobody is dragged down for it, but it is good to know. */
+  const [news, setNews] = useState(0);
+  if (stuck && news) setNews(0);
+  useEffect(() => {
+    const before = known.current;
+    if (newest <= before) return;
+    known.current = newest;
+    setCame((n) => n + 1);
+    if (awake) feel.receive();
+    if (!near.current.stuck) setNews((n) => n + all.filter((m) => m.by === them.uid && !m.me && saidAt(m) > before).length);
+  }, [all, awake, newest, them.uid]);
+  // Reading is told once, and only while the page is really in front of me.
   useEffect(() => {
     if (!awake || !uid || newest <= (store.get<'seen'>(`seen:${uid}`)?.d.upTo ?? 0)) return;
     const f = setTimeout(() => store.put('seen', { upTo: newest, got: newest }, { id: `seen:${uid}` }), 350);
@@ -120,6 +164,18 @@ export default function Chat() {
     });
   }, [all]);
   useEffect(() => hush, []);
+  // One that only gets ready in the background is not open yet.
+  const front = useIsFocused();
+  const opened = useRef(false);
+  useEffect(() => {
+    warm.up = true;
+    if (!front || opened.current) return;
+    opened.current = true;
+    warm.open++;
+  }, [front]);
+  useEffect(() => () => {
+    if (opened.current) warm.open--;
+  }, []);
 
   /* ------------------------------------------------------------- touching one */
   const [re, setRe] = useState<Msg>();
@@ -141,43 +197,33 @@ export default function Chat() {
   }, [rows]);
   const onQuote = useCallback((id: string) => {
     const i = lying.current.findIndex((r) => r.id === id);
-    if (i >= 0) void list.current?.scrollToIndex({ index: i, animated: true, viewPosition: 0.35 });
-  }, []);
-  const render = useCallback(({ item }: { item: Row }) => (item.t === 'day' ? <DayMark day={item.day} /> : <Slip {...base} row={item} onHold={onHold} onLove={onLove} onAnswer={answer} onQuote={onQuote} />), [answer, base, onHold, onLove, onQuote]);
+    if (i < 0) return;
+    held.leave();
+    void list.current?.scrollToIndex({ index: i, animated: true, viewPosition: 0.35 });
+    setTimeout(held.look, 900);
+  }, [held]);
+  const render = useCallback(({ item }: { item: Row }) => (item.t === 'day' ? <DayMark day={item.day} /> : <Slip key={wasBorn(item.id) ? item.id : 'old'} {...base} row={item} onHold={onHold} onLove={onLove} onAnswer={answer} onQuote={onQuote} />), [answer, base, onHold, onLove, onQuote]);
 
   /* ---------------------------------------------------------- how it moves */
-  // As tall as the strip to write on is with one line in it.
-  const [strip, setStrip] = useState(64 + Math.max(inset.bottom, 8));
-  // A second line, or an answer being written: the strip grows, and what was said last moves up with it.
-  useEffect(() => (atEnd.current ? settle() : undefined), [settle, strip]);
+  const onStrip = useCallback((h: number) => held.cover(h + AIR), [held]);
   // The list first draws with guessed heights and then moves everything into place. That is not for anybody to see.
   const placed = useSharedValue(0);
-  const [low, setLow] = useState(true);
   const laid = useRef(false);
-  /** Until then the page is new, and may still find out that it is taller than it thought. */
-  const young = useRef(0);
-  const onGrown = useCallback(() => {
-    if (Date.now() < young.current && atEnd.current) void list.current?.scrollToEnd({ animated: false });
-  }, []);
+  const [ahead, setAhead] = useState(AHEAD[0]);
   const onPlaced = useCallback(() => {
     if (laid.current) return;
     laid.current = true;
-    young.current = Date.now() + 1600;
     // For its first tenth of a second the list puts itself where it guessed the end to be. Then it
     // is our turn: only now is it known how tall the last ones are, photos above all.
-    const down = () => {
-      if (!atEnd.current) return;
-      setLow(true);
-      void list.current?.scrollToEnd({ animated: false });
-    };
-    setTimeout(() => {
-      atEnd.current = true;
-      down();
-    }, 110);
-    setTimeout(down, 320);
+    setTimeout(held.begin, 110);
+    setTimeout(() => requestIdleCallback(() => setAhead(AHEAD[1])), 1400);
     placed.set(withDelay(130, withTiming(1, { duration: 140 })));
-  }, [placed]);
+  }, [held, placed]);
   const listed = useAnimatedStyle(() => ({ opacity: placed.get() }));
+  // With nothing on it yet, the page is only what can be seen above the keyboard. Whoever is writing needs no suggestions.
+  const keys = useReanimatedKeyboardAnimation();
+  const raised = useAnimatedStyle(() => ({ transform: [{ translateY: keys.height.get() * 0.17 }, { scale: 1 - 0.1 * keys.progress.get() }] }));
+  const without = useAnimatedStyle(() => ({ opacity: 1 - keys.progress.get() }));
   const arrived = useArrived();
   const empty = !rows.length;
   useEffect(() => {
@@ -186,11 +232,6 @@ export default function Chat() {
     const f = setTimeout(onPlaced, empty ? 0 : 700);
     return () => clearTimeout(f);
   }, [arrived, empty, onPlaced]);
-  const under = useRef(inset.bottom);
-  under.current = Math.max(inset.bottom, 8);
-  const Scroll = useMemo(() => function ChatScroll({ ref, ...p }: ScrollViewProps & { ref?: React.Ref<KeyboardChatScrollViewRef> }) {
-    return <KeyboardChatScrollView ref={ref} {...p} offset={under.current} keyboardLiftBehavior="always" />;
-  }, []);
 
   // "Write back" on a notification leads here. The keyboard comes when the page lies still, and never over a lock.
   const { write } = useLocalSearchParams<{ write?: string }>();
@@ -203,9 +244,6 @@ export default function Chat() {
     }, 420);
     return () => clearTimeout(f);
   }, [arrived, awake, write]);
-
-  // The scrap with their pencil appears under the last message: make room for it.
-  useEffect(() => (writing && atEnd.current ? settle() : undefined), [settle, writing]);
 
   if (status === 'boot') return <View style={[s.fill, { backgroundColor: t.ground }]} />;
   if (status === 'out') return <Redirect href="/" />;
@@ -220,65 +258,68 @@ export default function Chat() {
         <Animated.View style={[s.fill, listed]}>
           {arrived ? <FlashList
             onLoad={onPlaced}
-            onContentSizeChange={onGrown}
             ref={list}
             data={rows}
             renderItem={render}
             keyExtractor={(r) => r.id}
-            getItemType={(r) => (r.t === 'day' ? 'day' : r.m.d.t)}
-            renderScrollComponent={Scroll as never}
-            // It starts at the newest. Following a new one is our own business (settle): the list itself
+            getItemType={sort}
+            renderScrollComponent={held.Scroll as never}
+            // It starts at the newest. Following a new one is our own business (Held): the list itself
             // would jump by a guessed height first and correct itself in front of everybody.
             maintainVisibleContentPosition={{ startRenderingFromBottom: true }}
-            onStartReached={() => many < all.length && setMany((n) => n + PAGE)}
-            onStartReachedThreshold={0.6}
-            onScroll={(e) => {
-              const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
-              const now = contentSize.height - contentOffset.y - layoutMeasurement.height < 260;
-              atEnd.current = now;
-              if (now !== low) setLow(now);
-            }}
-            scrollEventThrottle={64}
+            drawDistance={ahead}
+            onStartReached={earlier}
+            onStartReachedThreshold={3}
             keyboardDismissMode="interactive"
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
-            contentContainerStyle={{ paddingTop: 34, paddingBottom: strip + 14 }}
-            ListFooterComponent={<Writing on={writing} tone={paper.theirs} />}
+            contentContainerStyle={s.list}
           /> : null}
         </Animated.View>
         {empty ? (
-          <View style={[s.empty, { paddingBottom: strip }]}>
+          <Animated.View style={[s.empty, { paddingBottom: 64 + foot }, raised]}>
             <Keep name="tins" size={210} />
             <Ink kind="h2" center>
               {them.here ? 'The string is tight. Say something.' : 'Nobody holds the other tin yet'}
             </Ink>
             {them.here ? (
-              <View style={s.firsts}>
+              <Animated.View style={[s.firsts, without]}>
                 {FIRST.map((f, i) => (
                   <Press key={f} label={`Send: ${f}`} tilt={(i - 1) * 0.8} onPress={() => say({ t: 'text', text: f })} style={[s.first, { backgroundColor: t[paper.mine].bg }, rest(t, 1)]}>
                     <Ink color={t[paper.mine].ink}>{f}</Ink>
                   </Press>
                 ))}
-              </View>
+              </Animated.View>
             ) : (
               <Ink soft center>
                 Write anyway. It is all here when they come.
               </Ink>
             )}
-          </View>
-        ) : null}
-        {low || empty ? null : (
-          <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(120)} style={[s.down, { bottom: strip + 14 }]}>
-            <Pressable accessibilityRole="button" accessibilityLabel="To the newest" onPress={() => { feel.tick(); void list.current?.scrollToEnd({ animated: true }); }} style={[s.downIn, { backgroundColor: t.cream.bg }, rest(t, 2)]}>
-              <Svg width={22} height={22}>
-                <Path d="M11 3.4C11.3 8 10.8 13 11 17.6M4.6 11.8C7 13.8 9 15.8 11 18.4C13 15.8 15 13.6 17.4 11.6" stroke={t.cream.ink} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
-              </Svg>
-            </Pressable>
           </Animated.View>
-        )}
+        ) : null}
       </View>
-      <KeyboardStickyView offset={{ closed: 0, opened: Math.max(inset.bottom, 8) - 6 }} style={s.stick}>
-        <Composer me={me} them={them} re={re} pen={pen} onRe={setRe} onHeight={setStrip} />
+      <KeyboardStickyView offset={{ closed: 0, opened: sunk }} style={s.stick}>
+        {/* What stands on the strip goes wherever the strip goes, also on top of the keyboard. */}
+        <View style={s.over}>
+          <Writing on={writing} tone={paper.theirs} />
+          {(low && !news) || empty ? null : (
+            <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(120)} style={s.down}>
+              <Pressable accessibilityRole="button" accessibilityLabel={news ? `To the newest, ${news} new` : 'To the newest'} hitSlop={8} onPress={() => { feel.tick(); toEnd(); }} style={[s.downIn, { backgroundColor: t.cream.bg }, rest(t, 2)]}>
+                <Svg width={22} height={22}>
+                  <Path d="M11 3.4C11.3 8 10.8 13 11 17.6M4.6 11.8C7 13.8 9 15.8 11 18.4C13 15.8 15 13.6 17.4 11.6" stroke={t.cream.ink} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+                </Svg>
+              </Pressable>
+              {news ? (
+                <View style={[s.news, { backgroundColor: t.cherry }]}>
+                  <Ink kind="tiny" color={t.onCherry}>
+                    {news > 9 ? '9+' : news}
+                  </Ink>
+                </View>
+              ) : null}
+            </Animated.View>
+          )}
+        </View>
+        <Composer me={me} them={them} re={re} pen={pen} onRe={setRe} onHeight={onStrip} />
       </KeyboardStickyView>
       {holding ? <Menu holding={holding} onClose={() => setHolding(undefined)} onAnswer={answer} /> : null}
     </View>
@@ -287,12 +328,15 @@ export default function Chat() {
 
 const s = StyleSheet.create({
   fill: { flex: 1 },
-  stick: { position: 'absolute', left: 0, right: 0, bottom: 0 },
-  day: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, paddingTop: 24, paddingBottom: 6 },
+  stick: { position: 'absolute', left: 0, right: 0, bottom: 0, pointerEvents: 'box-none' },
+  list: { paddingTop: 34 },
+  over: { height: 64, pointerEvents: 'box-none' },
+  day: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, paddingTop: 15, paddingBottom: 15 },
   dash: { width: 26, height: 1.4 },
   empty: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 36, gap: 10, pointerEvents: 'box-none' },
   firsts: { alignItems: 'center', gap: 12, marginTop: 12 },
   first: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 3 },
-  down: { position: 'absolute', right: 16 },
+  down: { position: 'absolute', right: 16, bottom: 14 },
+  news: { position: 'absolute', right: -7, top: -8, minWidth: 18, height: 18, borderRadius: 9, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 5, pointerEvents: 'none' },
   downIn: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 4, transform: [{ rotate: '-2deg' }] },
 });

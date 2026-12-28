@@ -24,12 +24,13 @@ import { Bottle, type Coming, ComingUp, Feelings, Gifts, NextArrival, type OnPag
 import { moodFace, openAnswer, openDate, openMood } from '@/features/home/sheets';
 import { Apart, helloAt, skyGlow, Soon, Together } from '@/features/home/Sky';
 import { countMoments } from '@/features/moments';
-import { Opening } from '@/features/Opening';
+import { Opening, played } from '@/features/Opening';
 import { Room } from '@/features/Room';
 import { Pretend, Seat } from '@/features/start/Seat';
 import { feel, warmSounds } from '@/feel';
 import { clock12, dayOf, shortDate, weekday } from '@/lib/dates';
 import { apartness, distanceKm, distanceText } from '@/lib/geo';
+import { enter } from '@/lib/enter';
 import { getSun } from '@/lib/sun';
 import { burst } from '@/paper/Burst';
 import { DOCK_H } from '@/paper/Dock';
@@ -48,9 +49,6 @@ import { css } from '@/scene/light';
 import { FOLLOW, HeldEdge, LIP } from '@/scene/Shoreline';
 import { WATER_AT } from '@/scene/World';
 
-/** The opening plays once each time the app is started, not each time Home is shown. */
-let wasOpened = false;
-
 const Home = memo(function Home() {
   // While building: /?h=18.5 shows the page at that hour.
   const { h, back } = useLocalSearchParams<{ h?: string; back?: string }>();
@@ -68,12 +66,12 @@ const Home = memo(function Home() {
   // The first second: the opening picture turns into this page.
   const [painted, setPainted] = useState(false);
   const [begun, setBegun] = useState(false);
-  const [opened, setOpened] = useState(wasOpened);
-  const awake = useSharedValue(wasOpened);
+  const [opened, setOpened] = useState(played.home);
+  const awake = useSharedValue(played.home);
   const onPainted = useCallback(() => setPainted(true), []);
   const onBegin = useCallback(() => setBegun(true), []);
   const onOpened = useCallback(() => {
-    wasOpened = true;
+    played.home = true;
     awake.set(true);
     setOpened(true);
   }, [awake]);
@@ -281,7 +279,7 @@ const Home = memo(function Home() {
               <Ink kind="hello" color={ink} style={skyGlow(light)}>
                 {helloAt(hour, sun.rise, sun.set)}
               </Ink>
-              <Pressable accessibilityRole="button" accessibilityLabel="You and your settings" onPress={() => router.push('/you')} style={s.porthole}>
+              <Pressable accessibilityRole="button" accessibilityLabel="You and your settings" onPress={() => enter('/you')} style={s.porthole}>
                 {me.face ? <Face who={me} size={43} round /> : face ? <Image source={{ uri: face }} style={s.me} /> : null}
               </Pressable>
             </View>
@@ -318,7 +316,7 @@ export default function Page() {
 }
 
 const addDate = () => openDate();
-const openMap = () => router.push('/map');
+const openMap = () => enter('/map');
 
 const s = StyleSheet.create({
   fill: { flex: 1 },

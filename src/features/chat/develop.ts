@@ -7,11 +7,13 @@
 import { useSyncExternalStore } from 'react';
 
 import { blobs, kv, session, store } from '@/data';
+import { nextAt } from '@/data/receipts';
 import { newId } from '@/data/store';
 import type { Uid } from '@/data/types';
 import { keepPicture, type Picked } from '@/features/photos';
 import { slip } from '@/paper/Over';
 
+import { bear } from './fresh';
 import type { Msg } from './rows';
 
 /** One photo that still has to be made ready. */
@@ -63,9 +65,12 @@ export const rawPhoto = (id: string) => (raw.has(id) ? { uri: raw.get(id)! } : u
 export const asMessage = (r: Roll): Msg => ({ id: r.id, k: 'msg', by: r.by, at: r.at, up: r.at, d: { t: 'photo', photo: { blob: '', w: r.w, h: r.h }, ...(r.re ? { re: r.re } : {}) } });
 
 export function develop(picked: Picked[], re?: string) {
-  const now = Date.now();
+  const now = nextAt(store.list('msg'));
   const fresh = picked.map((p, i): Roll => ({ id: newId(), uri: p.uri, w: p.width, h: p.height, at: now + i, by: store.me, couple: couple(), ...(re && !i ? { re } : {}) }));
-  fresh.forEach((r) => raw.set(r.id, r.uri));
+  fresh.forEach((r) => {
+    raw.set(r.id, r.uri);
+    bear(r.id);
+  });
   set([...all(), ...fresh]);
   void developRest();
 }

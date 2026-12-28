@@ -28,10 +28,22 @@ export const cloud = openCloud();
 export const session = new Session({ store, blobs, live, gifts, aes: phoneAes, kv, secrets, cloud });
 export { bytesOf, files, kv };
 export { AMORE };
+store.onRemote((docs) => {
+  if (docs.some((d) => d.k === 'msg' && d.by !== store.me && !d.gone)) live.arrived();
+});
 
 /* --------------------------------------------------------------- hooks */
 
 export const useSession = () => useSyncExternalStore(session.subscribe, () => session.state, () => session.state);
+
+/**
+ * With an account, but with nobody: before somebody has taken the seat, and after a break-up. Then there is
+ * no house to walk around in all by oneself, only the first page. Without a server there never is anybody.
+ */
+export const useAlone = () => {
+  const { status, demo, couple } = useSession();
+  return status === 'in' && !demo && !couple && session.hasCloud;
+};
 
 /**
  * Whether anybody can see a page. The rooms stay where they are when the chat opens over them, or
@@ -151,10 +163,10 @@ live.subscribe(() => liveVersion++);
 const version = () => liveVersion;
 export function useLive() {
   useKnown(live.subscribe, version);
-  return { mine: live.mine, theirs: live.theirs, online: live.online };
+  return { mine: live.mine, theirs: live.theirs, online: live.online, writing: live.writing };
 }
 /** One answer out of all that. Whoever only wants to know this is not bothered by the rest, and something of the rest changes with every letter. */
-export const useLiveIs = <T extends string | number | boolean | undefined>(what: (l: Pick<Live, 'mine' | 'theirs' | 'online'>) => T): T => useSyncExternalStore(live.subscribe, () => what(live), () => what(live));
+export const useLiveIs = <T extends string | number | boolean | undefined>(what: (l: Pick<Live, 'mine' | 'theirs' | 'online' | 'writing'>) => T): T => useSyncExternalStore(live.subscribe, () => what(live), () => what(live));
 
 /** Local path for a photo, voice note or drawing. Downloads it if needed. */
 export function useBlob(id: string | undefined): string | undefined {

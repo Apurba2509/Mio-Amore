@@ -18,6 +18,10 @@ Two felt otters float in a small Italian harbour that is lit by the real sky
 where you are. Every kiss, letter, photo and answer you share makes the village
 grow. Everything private is sealed on the phone before it is sent anywhere.
 
+It is a house for two. Whoever has nobody, not yet or not any more, stands in front of it, on
+the first page: there you send your person a code, enter theirs, or just look around with
+Amore, who is only pretending, but answers when you write.
+
 ## Every room
 
 ### Home
@@ -57,7 +61,7 @@ shown what they missed.
 | The quilt | Sew a thread each. Whoever closes a patch, owns it |
 | Four in a row | With wool, in glass tubes |
 | Faces | Find the two that pull the same face |
-| What is it? | One draws, the other one sees every stroke and guesses. 90 seconds, a letter or two as a hint, and a line to talk |
+| What is it? | One draws, the other one sees every stroke and guesses. 90 seconds, almost 500 words, a letter or two as a hint. A word is a guess, a sentence is just talk |
 | Do you know me? | Seven questions, asked twice |
 
 Every game explains itself in a few lines the first time, and again behind the little
@@ -68,8 +72,8 @@ each other's fingertips through the glass.
 
 <p>
   <img src="docs/preview/together.jpg" width="24%" alt="Together: games, the jar, the wishes">
-  <img src="docs/preview/game-draw.jpg" width="24%" alt="What is it? A ring sewn with wool, and Mia guesses: a very tired horse">
-  <img src="docs/preview/game-guess.jpg" width="24%" alt="Guessing: the first letter shows up, and one guess was so close">
+  <img src="docs/preview/game-draw.jpg" width="24%" alt="What is it? Luca draws a star. Mia guesses: a crab? Crossed out. Is it a stair? So close!">
+  <img src="docs/preview/game-guess.jpg" width="24%" alt="Guessing: a heart over the sea. Hart was so close, and Mia says: almost!">
   <img src="docs/preview/game-word.jpg" width="24%" alt="A word for you: paper tiles that turn over">
 </p>
 <p>

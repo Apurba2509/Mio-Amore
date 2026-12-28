@@ -1,6 +1,5 @@
 /** The square: windows of other couples, and your own. Newest first, no numbers to compare, and it ends. */
 import { FlashList, type FlashListRef, type ViewToken } from '@shopify/flash-list';
-import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, RefreshControl, StyleSheet, View } from 'react-native';
@@ -14,6 +13,7 @@ import { type Shown, useActivity, useApi, useFeed, useMyProfile, usePeople } fro
 import { Two } from '@/features/piazza/Two';
 import { Room } from '@/features/Room';
 import { buzz } from '@/feel';
+import { enter } from '@/lib/enter';
 import { DOCK_H } from '@/paper/Dock';
 import { Fibre, Ink, Keep, Label, Stitched, usePaper } from '@/paper/kit';
 import { UnderClock } from '@/paper/UnderClock';
@@ -75,7 +75,7 @@ const Square = memo(function Square() {
               </Svg>
               {fresh ? <View style={[s.dot, { backgroundColor: t.cherry }]} /> : null}
             </Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel="Your own window" hitSlop={8} onPress={() => router.push(`/couple/${profile.couple}`)} onPressIn={() => buzz('tick')}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Your own window" hitSlop={8} onPress={() => enter(`/couple/${profile.couple}`)} onPressIn={() => buzz('tick')}>
               <Two profile={profile} size={36} />
             </Pressable>
           </View>
