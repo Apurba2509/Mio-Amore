@@ -3,6 +3,11 @@
 The app files are under [Releases](https://github.com/Apurba2509/Mio-Amore/releases). A new version is installed right over the
 old one: your account, your messages and your photos stay where they are.
 
+## 1.1.2 (30 December 2026)
+
+- Erasing your account: if the signal dropped in the middle and you tried again, something could stay on the server until
+  your partner opened the app. Now nothing is called done before the server itself says that it is gone.
+
 ## 1.1.1 (30 December 2026)
 
 **Six new games.** Carrom, hand cricket, paper boats, Ludo, tug of war, and one where you draw a creature

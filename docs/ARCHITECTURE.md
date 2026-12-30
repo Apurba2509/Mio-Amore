@@ -131,6 +131,13 @@ couples at once to see that nobody is ever left waiting.
   windows (`Piazza.takeDown`). The window goes first, because nobody else would be allowed to
   remove it later. An ending that was interrupted is finished by whichever phone opens next.
   `tests/cloud/erase.test.ts` looks at the server with the eyes of its owner: nothing may be left.
+
+  Whoever deletes something **asks the server itself** what there is: `straight` for one page,
+  `getDocsFromServer` for a list. `getDoc` believes what a running listener last heard, and a listener can miss a
+  message. `getDocs` finds nothing without a signal, and does not say so. Until 30 December 2026 an account whose
+  erasing was interrupted and then repeated could therefore leave everything the two had on the server, until the other
+  phone was opened. It happened once, at GitHub, on the 28th. In the tests `deafTo` makes a phone miss a message on
+  purpose, and with that it happened every time.
 - **Where I am** is shared with one person. The switch remembers whom (`map/spots.ts`), so a
   new partner never inherits a yes that was meant for somebody else.
 

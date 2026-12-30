@@ -8,9 +8,9 @@
  * There are no follower counts to compare and no ranking. Newest first.
  */
 import {
-  Bytes, collection, collectionGroup, deleteDoc, doc, type Firestore, getCountFromServer, getDoc, getDocs, limit,
-  onSnapshot, orderBy, query, type QuerySnapshot, serverTimestamp, setDoc, startAfter, Timestamp, updateDoc, where,
-  writeBatch,
+  Bytes, collection, collectionGroup, deleteDoc, doc, type Firestore, getCountFromServer, getDoc, getDocFromServer, getDocs,
+  getDocsFromServer, limit, onSnapshot, orderBy, query, type QuerySnapshot, serverTimestamp, setDoc, startAfter, Timestamp,
+  updateDoc, where, writeBatch,
 } from 'firebase/firestore';
 
 import { type Files, PIECE } from './blobs';
@@ -200,33 +200,38 @@ export class Piazza implements PiazzaApi {
     if (couple) await this.sweep(couple);
   }
 
+  /*
+   * Everything that takes something down asks the server itself. Without a signal `getDocs` finds nothing and does not
+   * say so, and then it would be called done although all of it still stands there.
+   */
+
   /** My comments, hearts and little notes, wherever I have left them. */
   private async takeBack() {
     const { uid } = this.me();
-    for (const what of ['comments', 'loves', 'activity']) await this.drop(await getDocs(query(collectionGroup(this.fs, what), where('by', '==', uid))));
+    for (const what of ['comments', 'loves', 'activity']) await this.drop(await getDocsFromServer(query(collectionGroup(this.fs, what), where('by', '==', uid))));
   }
 
   private async sweep(couple: string) {
-    const p = await this.profile(couple, true);
-    if (!p) return;
-    const posts = await getDocs(this.c('profiles', couple, 'posts'));
+    const p = await getDocFromServer(this.d('profiles', couple));
+    if (!p.exists()) return;
+    const posts = await getDocsFromServer(this.c('profiles', couple, 'posts'));
     for (const post of posts.docs) {
       for (const sub of ['loves', 'comments']) await this.empty('profiles', couple, 'posts', post.id, sub);
       await deleteDoc(post.ref);
     }
     for (const sub of ['media', 'activity', 'blocked']) await this.empty('profiles', couple, sub);
     for (const side of ['from', 'to']) {
-      const f = await getDocs(query(this.c('follows'), where(side, '==', couple)));
+      const f = await getDocsFromServer(query(this.c('follows'), where(side, '==', couple)));
       await Promise.all(f.docs.map((x) => deleteDoc(x.ref)));
     }
     await deleteDoc(this.d('profiles', couple));
-    await deleteDoc(this.d('handles', p.handle)).catch(() => {});
+    await deleteDoc(this.d('handles', p.data().handle as string)).catch(() => {});
     this.profiles.delete(couple);
     this.postCache.delete(couple);
   }
 
   private async empty(...path: string[]) {
-    await this.drop(await getDocs(this.c(...path)));
+    await this.drop(await getDocsFromServer(this.c(...path)));
   }
 
   private async drop(snap: QuerySnapshot) {

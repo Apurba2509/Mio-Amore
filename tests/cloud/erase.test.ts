@@ -5,12 +5,16 @@
 import assert from 'node:assert/strict';
 import { after, afterEach, test } from 'node:test';
 
+import { disableNetwork, enableNetwork } from 'firebase/firestore';
+
 import { Piazza } from '@/data/piazza';
 
+import { deafTo } from '../browser';
 import { couple, LOOK, type Phone, signedIn, signedUp, switchOff, until, wait } from '../helpers';
 import { left, naming, under } from '../owner';
 
 afterEach(switchOff);
+afterEach(() => deafTo.clear());
 after(() => setTimeout(() => process.exit(), 50));
 
 /* ------------------------------------------------------------ the people */
@@ -94,6 +98,45 @@ test('an ending that was interrupted in the middle can be finished', async () =>
   await A.session.erase(A.password);
   await wait(800);
   assert.deepEqual(await left(asha, us), []);
+});
+
+test('and also by a phone that has missed that there ever were two of them', async () => {
+  // Asha's phone never hears of it from its listener. It asks after a while, that is how it knows about Dev.
+  const A = await signedUp('Asha');
+  const asha = A.session.state.uid!;
+  deafTo.add(`members/${asha}`);
+  const B = await signedUp('Dev');
+  await B.session.join(await B.session.readCode(A.session.state.code!));
+  await until(() => !!A.session.state.couple, 'she knows', 15_000);
+  const us = A.session.state.couple!.id;
+  const a = square(A, 'Asha');
+  await a.saveProfile({ handle: `asha.${process.pid % 1000}e${n++}`, name: 'Asha & Dev', bio: 'two spoons', looks: [LOOK, LOOK], open: true });
+  A.store.put('msg', { t: 'text', text: 'only for you' });
+  await until(() => !A.store.dirtyDocs(() => true).length, 'it is on the server');
+  let times = 0;
+  A.session.takeDown = async (id) => {
+    if (!times++) throw Object.assign(new Error('gone'), { code: 'unavailable' });
+    await a.takeDown(id);
+  };
+  await assert.rejects(A.session.erase(A.password));
+  await A.session.erase(A.password);
+  assert.deepEqual(await left(asha, us), []);
+});
+
+test('without a signal nothing is taken back, and nobody is told that it was', async () => {
+  const { B, b, theirs } = await neighbours();
+  const dev = B.session.state.uid!;
+  const said = async () => (await Promise.all(['comments', 'loves', 'activity'].map((k) => naming(k, 'by', dev)))).flat().length;
+  const before = await said();
+  assert.ok(before >= 2, 'a heart and a line under a photo of the others');
+  await disableNetwork(B.fs);
+  const answer = await Promise.race([b.takeDown().then(() => 'done', () => 'no signal'), wait(4000).then(() => 'nothing')]);
+  await enableNetwork(B.fs);
+  assert.equal(answer, 'no signal');
+  assert.equal(await said(), before);
+  await b.takeDown();
+  assert.equal(await said(), 0);
+  assert.ok((await b.comments(theirs)).length, 'what the others said is still there');
 });
 
 test('somebody who has never been in a couple can go as well', async () => {

@@ -15,6 +15,30 @@ registerHooks({
 
 type Handler = ((e?: unknown) => void) | null;
 
+/**
+ * A listener can miss a message, and goes on believing what it heard before. That has happened on a slow machine, so
+ * it can happen on a phone. A page whose name is in here never reaches any listener. Whoever asks the server
+ * itself still hears the truth.
+ */
+export const deafTo = ((globalThis as { deafTo?: Set<string> }).deafTo ??= new Set<string>());
+const plain = globalThis.fetch;
+globalThis.fetch = async (input, init) => {
+  const r = await plain(input, init);
+  const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+  if (!url.includes('/Listen/') || !r.body) return r;
+  const [dec, enc] = [new TextDecoder(), new TextEncoder()];
+  const muffled = new TransformStream<Uint8Array, Uint8Array>({
+    transform(part, out) {
+      if (!deafTo.size) return out.enqueue(part);
+      let text = dec.decode(part, { stream: true });
+      // The same length, or the connection would no longer know where a message ends.
+      for (const page of deafTo) text = text.replaceAll(page, `${page.slice(0, -1)}~`);
+      out.enqueue(enc.encode(text));
+    },
+  });
+  return new Response(r.body.pipeThrough(muffled), { status: r.status, statusText: r.statusText, headers: r.headers });
+};
+
 /** Just enough XMLHttpRequest for WebChannel, on top of fetch, with streaming. */
 class Xhr {
   readyState = 0;

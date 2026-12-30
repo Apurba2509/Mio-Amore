@@ -1083,9 +1083,10 @@ export class Session {
         const { user } = await signInWithEmailAndPassword(cloud.auth, a.email, keys.login);
         if (a.couple) await this.leave('erased');
         else {
-          // An ending that was interrupted is finished first. When I am gone nobody could.
-          const us = (await steady(() => getDoc(doc(cloud.fs, 'members', a.uid)))).data()?.couple as string | undefined;
-          const page = us ? (await steady(() => getDoc(doc(cloud.fs, 'couples', us)))).data() : undefined;
+          // An ending that was interrupted is finished first. When I am gone nobody could. Asked of the server itself:
+          // a listener that has missed something says "there never was anybody", and then all of it would stay there.
+          const us = (await steady(() => straight(cloud.fs, doc(cloud.fs, 'members', a.uid)))).data()?.couple as string | undefined;
+          const page = us ? (await steady(() => straight(cloud.fs, doc(cloud.fs, 'couples', us)))).data() : undefined;
           if (us && page) await this.sweep(us, page.members as Uid[]);
           else await this.takeDown?.();
         }

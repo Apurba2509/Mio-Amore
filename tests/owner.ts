@@ -4,8 +4,16 @@
  */
 const DOCS = 'http://127.0.0.1:8080/v1/projects/demo-mio-amore/databases/(default)/documents';
 const ask = async (url: string, body?: unknown) => {
-  const r = await fetch(url, { method: body ? 'POST' : 'GET', headers: { Authorization: 'Bearer owner' }, ...(body ? { body: JSON.stringify(body) } : {}) });
-  return r.status === 404 ? undefined : r.json();
+  for (let i = 0; ; i++) {
+    try {
+      const r = await fetch(url, { method: body ? 'POST' : 'GET', headers: { Authorization: 'Bearer owner' }, ...(body ? { body: JSON.stringify(body) } : {}) });
+      return r.status === 404 ? undefined : await r.json();
+    } catch (e) {
+      // The local server hangs up a line that was quiet for a while, sometimes in the very moment one speaks. Only looking is done here, so asking twice does no harm.
+      if (i === 4) throw e;
+      await new Promise((ok) => setTimeout(ok, 50 * 2 ** i));
+    }
+  }
 };
 /** Many of our pages have a colon in their name, which means something else in an address. */
 const at = (path: string) => `${DOCS}/${path.split('/').map(encodeURIComponent).join('/')}`;

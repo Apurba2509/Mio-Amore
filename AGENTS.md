@@ -98,6 +98,9 @@ is the switch. `Keep` is a felt keepsake. `Portrait` is an otter's face, and
   `chat/rows.ts` with it: docs/ARCHITECTURE.md, "Chat", tells why.
 - Open a page with `enter()` from `@/lib/enter`, and the chat with `toChat()`. After three quick taps
   `router.push` has opened three of them.
+- Before something is deleted for good, ask the server itself: `straight` or `getDocsFromServer`, never `getDoc` or
+  `getDocs`. The first believes a listener that may have missed something, the second takes "no signal" for "nothing there".
+- A test that fails only now and then at GitHub is a clue and not a nuisance. The last one was a real bug.
 - Never compare a time that came from the other phone with `Date.now()`. No two phones agree, and what
   depends on it flickers or lies in the wrong order. Go by when you heard it.
 - What a list draws gets the same objects and the same functions as long as nothing about them has
