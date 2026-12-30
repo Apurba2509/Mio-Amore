@@ -60,7 +60,7 @@ is the switch. `Keep` is a felt keepsake. `Portrait` is an otter's face, and
 - Every kind of document is listed in `src/data/types.ts`. A document has one
   writer whenever possible, so two phones never fight over it.
 - `src/content/questions.ts` and `ideas.ts` are append-only: answers refer to positions.
-- With every version that people will notice, change `src/content/news.ts` and `features/news/Page.tsx`. Nobody finds
+- With every version that people will notice, change `src/content/news.ts`, `features/news/Page.tsx` and `CHANGELOG.md`. Nobody finds
   anything new by themselves: the pop-up, the cards on Home and the flags all come from there.
 - Animation code (`'worklet'`) runs on another thread. It may not call ordinary
   functions; work values out beforehand.

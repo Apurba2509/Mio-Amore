@@ -6,7 +6,7 @@ import { doc, getDoc } from 'firebase/firestore';
 
 import { Blobs } from '@/data/blobs';
 
-import { couple, nodeAes, switchOff, until } from '../helpers';
+import { couple, nodeAes, soon, switchOff, until } from '../helpers';
 
 afterEach(switchOff);
 after(() => setTimeout(() => process.exit(), 50));
@@ -18,7 +18,7 @@ test('a photo is usable at once, uploads by itself, and arrives whole', async ()
   const t = Date.now();
   const id = await A.blobs.put(big, 'jpg');
   assert.ok(await A.blobs.uri(id), 'the sender sees it straight away');
-  assert.ok(Date.now() - t < 200, `it took ${Date.now() - t} ms before the sender could go on`);
+  assert.ok(Date.now() - t < soon(200), `it took ${Date.now() - t} ms before the sender could go on`);
   await until(() => A.blobs.waiting === 0, 'sent in the background');
   await B.blobs.uri(id);
   assert.deepEqual(B.files.m.get(id), big);

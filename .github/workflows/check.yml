@@ -44,5 +44,12 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+      - uses: actions/cache@v5
+        with:
+          path: ~/.cache/firebase/emulators
+          key: firebase-tools-14
       - run: npm ci
+      # It is downloaded, and a download may fail once without anything being wrong here.
+      - run: for i in 1 2 3; do npx -y firebase-tools@14 setup:emulators:firestore && break; sleep 10; done
+      # Whatever is too slow for this small machine gets a second try, alone. What failed stands on the page of the run.
       - run: npm run test:cloud

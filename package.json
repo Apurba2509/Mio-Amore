@@ -87,7 +87,7 @@
     "postinstall": "setup-skia-web public && node scripts/patch-skia.mjs && node scripts/web-files.mjs",
     "sfx": "tsx scripts/make-sfx.ts",
     "icons": "tsx workshop/icons.ts",
-    "test:cloud:run": "tsx --import ./tests/browser.ts --test tests/cloud/*.test.ts",
+    "test:cloud:run": "node scripts/cloud-tests.mjs",
     "paper": "tsx scripts/make-paper.ts",
     "workshop": "node workshop/jobs.mjs > .sprites/jobs.json && node workshop/run.mjs .sprites/jobs.json .sprites && node workshop/pack.mjs",
     "lint": "eslint ."

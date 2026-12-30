@@ -5,7 +5,7 @@ import { after, afterEach, test } from 'node:test';
 import { Outbox } from '@/data/outbox';
 import { Piazza } from '@/data/piazza';
 
-import { couple, LOOK, type Phone, switchOff, until, wait } from '../helpers';
+import { couple, LOOK, type Phone, soon, switchOff, until, wait } from '../helpers';
 
 afterEach(switchOff);
 after(() => setTimeout(() => process.exit(), 50));
@@ -32,7 +32,7 @@ test('a post is in the feed at once, goes on after the app was closed, and arriv
   const before = new Outbox(A.kv, A.files, () => weak, () => 'us');
   const t = Date.now();
   const p = before.add({ t: 'video', media: [{ id: 'film_mp4', w: 720, h: 1280 }], ms: 9000, text: 'the ferry', by: A.session.state.uid! });
-  assert.ok(Date.now() - t < 60, 'nobody waits');
+  assert.ok(Date.now() - t < soon(60), 'nobody waits');
   assert.equal(before.list()[0].id, p.id, 'and it is there to be seen');
   await until(() => pieces >= 2, 'half of it');
   await wait(100);

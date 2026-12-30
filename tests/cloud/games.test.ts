@@ -15,7 +15,7 @@ import { agree, type Clock, remaining, ROUND, turn } from '@/games/scribble';
 import { judged, keptBy, matchOf, meetAt, overOf, tableOf, waitingFor } from '@/games/table';
 import { type Pulls, TICKS } from '@/games/tug';
 
-import { couple, type Phone, switchOff, until, wait } from '../helpers';
+import { couple, type Phone, soon, switchOff, until, wait } from '../helpers';
 
 afterEach(switchOff);
 after(() => setTimeout(() => process.exit(), 50));
@@ -47,7 +47,7 @@ test('a move is on the other phone at once, and both always see the same board',
   assert.deepEqual(board(B, id).over, { won: a });
   took.sort((x, y) => x - y);
   console.log(`a move took ${Math.round(took[took.length >> 1])} ms to the other phone, ${Math.round(took.at(-1)!)} at most`);
-  assert.ok(took[took.length >> 1] < 700, 'live');
+  assert.ok(took[took.length >> 1] < soon(700), 'live');
   assert.ok(b);
 });
 

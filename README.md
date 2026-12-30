@@ -14,6 +14,10 @@ A private app for couples, made with React Native and Expo.</p>
   <img src="docs/preview/joined.jpg" width="24%" alt="The marbled paper that is made when two people become a couple">
 </p>
 
+**Get it for Android:** the app file is under [Releases](https://github.com/Apurba2509/Mio-Amore/releases/latest). Open it on
+your phone and allow the installation. It is meant for both of you, so both should have the same version.
+A newer one goes right over the old one, and nothing is lost.
+
 Two felt otters float in a small Italian harbour that is lit by the real sky
 where you are. Every kiss, letter, photo and answer you share makes the village
 grow. Everything private is sealed on the phone before it is sent anywhere.
@@ -228,7 +232,9 @@ npm test             # encryption, dates, games, notifications, readable colours
 npm run test:cloud   # several real accounts against a local Firebase (needs Java 17+)
 ```
 
-GitHub runs all four after every push ([.github/workflows/check.yml](.github/workflows/check.yml)).
+GitHub runs all four after every push ([.github/workflows/check.yml](.github/workflows/check.yml)). In the tests with real
+accounts several phones wait for each other. What is too slow for GitHub's small machine is therefore run once more,
+alone. If something fails twice, its name stands on the page of the run.
 
 ## Names
 
@@ -240,6 +246,7 @@ App name, id and the word used for a partner who has not joined yet are all in
 | Document | What it is about |
 | --- | --- |
 | [AGENTS.md](AGENTS.md) | Start here if you are an AI model or new to the code |
+| [CHANGELOG.md](CHANGELOG.md) | What each version brought |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Data, sync, encryption, couple codes, map, games |
 | [docs/DESIGN.md](docs/DESIGN.md) | The look, the light, how things move |
 | [docs/PLAN.md](docs/PLAN.md) | Everything that was asked for, with honest status |

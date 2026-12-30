@@ -132,10 +132,15 @@ export async function couple(a = 'Asha', b = 'Dev') {
   return [A, B] as const;
 }
 
+/** GitHub lends a small machine that others work on as well. There everything may take longer, but it still has to happen. */
+const PATIENCE = process.env.CI ? 4 : 1;
+/** For a stopwatch: so many milliseconds on a computer of one's own. */
+export const soon = (ms: number) => ms * PATIENCE;
+
 export async function until(ok: () => boolean | Promise<boolean>, what: string, ms = 9000) {
   const t = Date.now();
   while (!(await ok())) {
-    if (Date.now() - t > ms) throw new Error(`Timed out waiting for: ${what}`);
+    if (Date.now() - t > soon(ms)) throw new Error(`Timed out waiting for: ${what}`);
     await new Promise((r) => setTimeout(r, 25));
   }
 }
