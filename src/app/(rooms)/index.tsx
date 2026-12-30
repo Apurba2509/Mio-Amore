@@ -18,15 +18,22 @@ import { onTouched } from '@/features/arrivals';
 import { BayView, type BayHandle } from '@/features/home/BayView';
 import { FACES, faceFor, REACT } from '@/features/home/casting';
 import { Endpaper } from '@/features/home/Endpaper';
+import { Firsts, hasSheet, wasFullOn } from '@/features/home/Firsts';
+import { FirstKiss, ForMidnight, LastEvening, Midnight, pretendEve, useFeast, useFireworks, useMidnightLetter, yearNow } from '@/features/home/Feast';
 import { Pinned } from '@/features/home/Pinned';
+import { Glance } from '@/features/home/Glance';
 import { MapScrap } from '@/features/home/MapScrap';
+import { onGlance } from '@/features/home/places';
 import { Bottle, type Coming, ComingUp, Feelings, Gifts, NextArrival, type OnPage, OnThePage } from '@/features/home/Sections';
 import { moodFace, openAnswer, openDate, openMood } from '@/features/home/sheets';
 import { Apart, helloAt, skyGlow, Soon, Together } from '@/features/home/Sky';
+import { openLetter } from '@/features/memories/Letters';
 import { countMoments } from '@/features/moments';
+import { NewCards, useNewCards } from '@/features/news/Cards';
 import { Opening, played } from '@/features/Opening';
 import { Room } from '@/features/Room';
 import { Pretend, Seat } from '@/features/start/Seat';
+import { Invite } from '@/features/year/Invite';
 import { feel, warmSounds } from '@/feel';
 import { clock12, dayOf, shortDate, weekday } from '@/lib/dates';
 import { apartness, distanceKm, distanceText } from '@/lib/geo';
@@ -50,10 +57,11 @@ import { FOLLOW, HeldEdge, LIP } from '@/scene/Shoreline';
 import { WATER_AT } from '@/scene/World';
 
 const Home = memo(function Home() {
-  // While building: /?h=18.5 shows the page at that hour.
-  const { h, back } = useLocalSearchParams<{ h?: string; back?: string }>();
+  // While building: /?h=18.5 shows the page at that hour, /?eve=20 makes it twenty seconds to midnight, /?young=3 is a new couple with three stamps.
+  const { h, back, eve, young } = useLocalSearchParams<{ h?: string; back?: string; eve?: string; young?: string }>();
+  useState(() => LAB && eve && pretendEve(Number(eve)));
   useEffect(() => {
-    if (LAB && h) daylight.hold(Number(h));
+    if (LAB && h && Number.isFinite(Number(h))) daylight.hold(Number(h));
   }, [h]);
   const { width, height } = useWindowDimensions();
   const sceneH = Math.round(Math.min(height * 0.672, width * 1.5));
@@ -96,6 +104,8 @@ const Home = memo(function Home() {
   useList('answer');
 
   const waterY = sceneH * WATER_AT;
+  /** Free sky between the greeting and the roofs. */
+  const room = waterY - width * 0.29 - inset.top - 60;
   const since = home?.since ?? dayOf(couple?.at ?? Date.now());
   const moments = countMoments(store);
   const level = Math.max(home?.bay ?? 0, bayLevel(moments));
@@ -180,8 +190,40 @@ const Home = memo(function Home() {
     if (on) burst({ kind: 'hearts', x: width / 2, y: waterY + (sceneH - waterY) * 0.42 - scrolled.current * 0.6, n: 14 });
   }, [sceneH, waterY, width]);
 
-  // Nobody finds this by themselves. Said once in a quiet moment, and whenever the other one reaches out first.
+  /* ------------------------------------------------- something to celebrate */
   const front = useAwake();
+  // The eight stamps of the first weeks. When they are complete, that is a reason as well.
+  const [card, setCard] = useState(wasFullOn);
+  const [sheeted, setSheeted] = useState(true);
+  const pretend = LAB && young ? Number(young) : undefined;
+  // One thing at a time: first what is new, then the stamps.
+  const { list: fresh, putAway: putCard } = useNewCards(them.here);
+  const stamps = them.here && (pretend !== undefined || (!fresh.length && sheeted && !demo && hasSheet(couple?.at, today, card)));
+  const { feast, turn } = useFeast({ since: home?.since, mine: me.birthday, theirs: them.birthday, them: them.name, here: them.here, card });
+  const { rockets, sky, tryIt } = useFireworks({ feast, turn, front: front && (begun || opened), waterY, width, mine: me, theirs: them, fire: theirs?.fire });
+  const midnight = useMidnightLetter(turn);
+  const told = yearNow(since, today);
+  const kissAtMidnight = useCallback(() => send('kiss', 'kiss', width / 2, height * 0.8), [height, send, width]);
+  const firstKiss = useCallback((x: number, y: number) => send('kiss', 'kiss', x, y), [send]);
+  const putAway = useCallback(() => setSheeted(false), []);
+  const page = useRef<Animated.ScrollView>(null);
+  const tryRockets = useCallback(() => {
+    page.current?.scrollTo({ y: 0, animated: true });
+    if (sky) return sky(width * 0.5, waterY * 0.42);
+    tryIt();
+    setTimeout(() => {
+      if (!isOpen()) slip({ keep: 'heart', title: 'These were only for you', body: `On New Year’s Eve, on birthdays and on your own day ${them.name} sees every one of them, the moment you tap the sky.`, ms: 7000 });
+    }, 5200);
+  }, [sky, them.name, tryIt, waterY, width]);
+  // Somebody wants to see the photos of today: the page rolls there.
+  const lies = useRef({ stack: 0, glance: 0 });
+  useEffect(() => {
+    if (!front || !opened) return;
+    onGlance(() => void setTimeout(() => page.current?.scrollTo({ y: sceneH + LIP + lies.current.stack + lies.current.glance - inset.top - 56, animated: true }), 160));
+    return () => onGlance(undefined);
+  }, [front, inset.top, opened, sceneH]);
+
+  // Nobody finds this by themselves. Said once in a quiet moment, and whenever the other one reaches out first.
   const reaching = !!theirs?.hold;
   const seated = them.here;
   useEffect(() => {
@@ -244,6 +286,7 @@ const Home = memo(function Home() {
 
   // Something from the other person has just opened by itself.
   useEffect(() => gifts.onOpened((d) => {
+    if (d.k === 'letter') return slip({ keep: 'letter', title: `A letter from ${them.name}`, body: 'It has just opened. Tap to read it.', onPress: () => openLetter(d.id), ms: 12_000 });
     feel.fanfare();
     burst({ kind: 'confetti' });
     slip({ keep: 'proud', title: `${them.name} had a secret`, body: d.k === 'event' ? d.d.title : 'It is in your album now.', ms: 6000 });
@@ -271,30 +314,38 @@ const Home = memo(function Home() {
   return (
     <View style={[s.fill, { backgroundColor: t.ground }]}>
       <StatusBar style={(onPage ? t.night : light.ink[0] > 0.6) ? 'light' : 'dark'} animated />
-      <Animated.ScrollView onScroll={onScroll} onScrollEndDrag={(e) => (scrolled.current = e.nativeEvent.contentOffset.y)} onMomentumScrollEnd={(e) => (scrolled.current = e.nativeEvent.contentOffset.y)} onContentSizeChange={(_, h) => end.set(h - height)} scrollEventThrottle={16} showsVerticalScrollIndicator={false}>
+      <Animated.ScrollView ref={page} onScroll={onScroll} onScrollEndDrag={(e) => (scrolled.current = e.nativeEvent.contentOffset.y)} onMomentumScrollEnd={(e) => (scrolled.current = e.nativeEvent.contentOffset.y)} onContentSizeChange={(_, h) => end.set(h - height)} scrollEventThrottle={16} showsVerticalScrollIndicator={false}>
         <Animated.View style={[{ height: sceneH }, sink]}>
-          <BayView ref={bay} width={width} height={sceneH} level={level} time={time} me={castMe} them={them.here ? castThem : undefined} apart={apartness(km)} theyHold={demo ? answering : !!theirs?.hold} onHold={onHold} onTogether={onTogether} onTapThem={hopThem} onTapMe={hopMe} onReady={onPainted} />
-          <Animated.View style={[s.top, { paddingTop: inset.top + 12 }, words]}>
+          <BayView ref={bay} width={width} height={sceneH} level={level} time={time} me={castMe} them={them.here ? castThem : undefined} apart={turn.phase === 'new' && feast ? 0 : apartness(km)} theyHold={demo ? answering : !!theirs?.hold} onHold={onHold} rockets={rockets} onSky={sky} onTogether={onTogether} onTapThem={hopThem} onTapMe={hopMe} onReady={onPainted} />
+          <Animated.View pointerEvents="box-none" style={[s.top, { paddingTop: inset.top + 12 }, words]}>
             <View style={s.hello}>
               <Ink kind="hello" color={ink} style={skyGlow(light)}>
-                {helloAt(hour, sun.rise, sun.set)}
+                {feast?.hello ?? helloAt(hour, sun.rise, sun.set)}
               </Ink>
               <Pressable accessibilityRole="button" accessibilityLabel="You and your settings" onPress={() => enter('/you')} style={s.porthole}>
                 {me.face ? <Face who={me} size={43} round /> : face ? <Image source={{ uri: face }} style={s.me} /> : null}
               </Pressable>
             </View>
-            {them.here ? <Together since={since} light={light} go={begun || opened} room={waterY - width * 0.29 - inset.top - 60} /> : <Soon me={me.name} light={light} />}
-            {them.here && (km !== undefined || theirs?.spot) ? <Apart text={km !== undefined ? distanceText(km) : `${them.name} is on the map`} light={light} onPress={openMap} /> : null}
+            {!them.here ? <Soon me={me.name} light={light} /> : feast && (turn.phase === 'hour' || turn.phase === 'new') ? <Midnight turn={turn} light={light} room={room} them={them.name} /> : <Together since={since} light={light} go={begun || opened} room={room} onSky={sky} />}
+            {feast && turn.phase === 'today' ? <LastEvening turn={turn} light={light} /> : null}
+            {/* In the first minutes of a year nobody is far away. */}
+            {them.here && !(feast && turn.phase === 'new') && (km !== undefined || theirs?.spot) ? <Apart text={km !== undefined ? distanceText(km) : `${them.name} is on the map`} light={light} onPress={openMap} /> : null}
           </Animated.View>
         </Animated.View>
 
         <View style={[s.page, { backgroundColor: t.ground }]}>
           <HeldEdge width={width} time={time} light={light} page={t} scroll={scroll} />
           <Fibre />
-          <View style={s.stack}>
+          <View style={s.stack} onLayout={(e) => (lies.current.stack = e.nativeEvent.layout.y)}>
             {demo ? <Pretend /> : null}
+            {fresh.length ? <NewCards list={fresh} them={them.name} putAway={putCard} onRocket={tryRockets} /> : null}
+            {feast && turn.phase === 'new' ? <FirstKiss year={turn.year} onSend={kissAtMidnight} /> : null}
+            {them.here && midnight ? <ForMidnight them={them.name} year={turn.year} letter={midnight} /> : null}
             {them.here ? <Gifts them={them} onSend={send} /> : <Seat />}
+            {stamps ? <Firsts them={them.name} q={q} onKiss={firstKiss} onFull={setCard} onAway={putAway} pretend={pretend} /> : null}
+            {them.here && told ? <Invite year={told} them={them.name} /> : null}
             {them.here ? <Pinned width={width - 44} them={them} /> : null}
+            {them.here ? <View onLayout={(e) => (lies.current.glance = e.nativeEvent.layout.y)}><Glance them={them} /></View> : null}
             <Feelings me={me} them={them} mine={myFeeling} theirs={theirFeeling} onTell={openMood} onOpenThem={hopThem} />
             {them.here ? <MapScrap width={width - 44} me={me} them={them} where={where} onOpen={openMap} /> : null}
             <Bottle q={q} them={them} iAnswered={answered(uid)} theyAnswered={answered(them.uid)} onOpen={openBottle} />

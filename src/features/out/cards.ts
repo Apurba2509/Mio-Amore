@@ -14,6 +14,8 @@ import type { Activity } from '@/data/piazza';
 import type { Prefs } from '@/data/prefs';
 import type { AnyDoc, Doc, TouchKind, Uid } from '@/data/types';
 import { gist } from '@/features/chat/gist';
+import type { Hands } from '@/games/cricket';
+import { type Folded, PARTS } from '@/games/fold';
 import { type Cones, type Hidden, highest } from '@/games/rules';
 import { dayOf, longDate } from '@/lib/dates';
 import type { CardName } from '@/paper/palette';
@@ -52,6 +54,8 @@ export interface Around {
   touches: TouchKind[];
   /** Today's question, and whether I have answered it. */
   question: { id: string; done: boolean };
+  /** Have I shown today what is in front of me? */
+  shown?: boolean;
   game: (id: string) => { g: string; over: boolean } | undefined;
 }
 
@@ -67,7 +71,7 @@ const passing = (d: AnyDoc) => {
 
 export function cardsFor(docs: AnyDoc[], a: Around): Card[] {
   const { name, prefs } = a;
-  const news = docs.filter((d) => d.by !== a.me && !d.gone && !d.me && !passing(d) && a.now - Math.max(d.at, d.k === 'mood' || d.k === 'answer' || d.k === 'game' || d.k === 'move' || d.k === 'pinned' ? d.up : 0) < NEWS);
+  const news = docs.filter((d) => d.by !== a.me && !d.gone && !d.me && !passing(d) && a.now - Math.max(d.at, d.k === 'mood' || d.k === 'answer' || d.k === 'glance' || d.k === 'game' || d.k === 'move' || d.k === 'pinned' ? d.up : 0) < NEWS);
   const has = (k: AnyDoc['k']) => news.some((d) => d.k === k);
   const last = <K extends AnyDoc['k']>(k: K) => news.filter((d): d is Extract<AnyDoc, { k: K }> => d.k === k).sort((x, y) => x.up - y.up).at(-1);
   const out: Card[] = [];
@@ -106,12 +110,16 @@ export function cardsFor(docs: AnyDoc[], a: Around): Card[] {
     if (has('opened')) out.push({ id: 'opened', channel: 'together', title: `${name} broke the seal`, body: 'Your letter has been read.', url: '/memories', face: 'loved' });
     const memory = last('memory');
     if (memory) out.push({ id: 'memory', channel: 'together', title: `${name} taped something down`, body: memory.d.title || memory.d.note || 'Something new in the album.', url: '/memories', face: 'happy', tone: 'butter' });
+    const glance = last('glance');
+    if (glance?.d.day === dayOf(a.now)) out.push({ id: 'glance', channel: 'together', title: `${name} shows you what they see`, body: a.shown ? 'Both photos lie open now.' : 'Take one too, and then you both see.', url: '/', face: 'proud', tone: 'cream' });
     const event = last('event');
     if (event) out.push({ id: 'event', channel: 'together', title: `${name} wrote down a date`, body: `${event.d.title}, ${longDate(event.d.day)}.`, url: '/', face: 'excited' });
     const gift = news.filter((d): d is Doc<'gift'> => d.k === 'gift' && !!d.d.wrapped && d.d.opens > a.now).at(-1);
     if (gift) out.push({ id: 'gift', channel: 'together', title: `Something from ${name}`, body: `A parcel. It opens by itself on ${longDate(dayOf(gift.d.opens))}.`, url: '/', face: 'proud', tone: 'cream' });
     const wish = last('wish');
-    if (wish) out.push({ id: 'wish', channel: 'together', title: wish.d.done ? `One wish less` : `${name} has a wish`, body: wish.d.done ? `“${wish.d.title}” is done.` : wish.d.title, url: '/together', face: 'excited' });
+    // Both have said yes to the same card, and their phone was the one that heard of it first.
+    if (wish?.id.startsWith('wish:idea:') && !wish.d.done) out.push({ id: 'wish', channel: 'together', title: `You and ${name} both want this`, body: `${wish.d.title}. It hangs on the line with your wishes.`, url: '/together', face: 'excited' });
+    else if (wish) out.push({ id: 'wish', channel: 'together', title: wish.d.done ? `One wish less` : `${name} has a wish`, body: wish.d.done ? `“${wish.d.title}” is done.` : wish.d.title, url: '/together', face: 'excited' });
     if (has('reason')) out.push({ id: 'reason', channel: 'together', title: `${name} put something in the jar`, body: 'A reason why you.', url: '/together', face: 'shy', tone: 'blush' });
     const played = [...new Set(news.flatMap((d) => (d.k === 'move' ? [d.d.game] : d.k === 'game' ? [d.id] : [])))];
     for (const id of played.slice(-1)) {
@@ -139,6 +147,7 @@ export function cardsFor(docs: AnyDoc[], a: Around): Card[] {
 const ENDS: Partial<Record<string, (name: string) => [string, string]>> = {
   draw: (name) => [`${name} has looked at your drawing`, 'Come and see what they made of it.'],
   know: (name) => [`${name} has answered too`, 'Come and see how well you know each other.'],
+  fold: () => ['Both creatures are finished', 'Come and unfold them. Nobody knows yet what they look like.'],
 };
 
 /** What the other one has just done, in one sentence. Null if it is only one more try. */
@@ -147,6 +156,14 @@ function told(g: string, v: unknown, name: string): [string, string] | null | un
     const { tries = [] } = (v ?? {}) as Partial<Cones>;
     const [last, best] = [tries.at(-1) ?? 0, highest({ tries })];
     return last === best ? [`${name} stacked ${last} ${last === 1 ? 'scoop' : 'scoops'}`, 'Can you go higher?'] : null;
+  }
+  // One hand, one stone and one step after the other: that is no news. The first one is, because from then on somebody waits.
+  if (g === 'cricket') return ((v ?? {}) as Partial<Hands>).p?.length === 1 ? [`${name} has chosen a number`, 'Hand cricket. Which one do you show?'] : null;
+  if (g === 'boats') return v && 'boats' in (v as object) ? [`${name} has hidden five boats`, 'Now hide yours.'] : undefined;
+  if (g === 'tug') return [`${name} has pulled on the rope`, 'Ten seconds. Come and pull back.'];
+  if (g === 'fold') {
+    const i = ((v ?? {}) as Partial<Folded>).s?.length ?? 1;
+    return i < PARTS.length ? [`${name} has folded something away`, `Only the ends of the lines look out. Now draw the ${PARTS[i]}.`] : [`${name} has drawn the feet`, 'As soon as yours are there, both creatures are unfolded.'];
   }
   if (g === 'draw') return (v as { ink?: unknown } | undefined)?.ink ? [`${name} drew something for you`, 'What is it? Come and guess.'] : null;
   if (g === 'word') return ((v ?? {}) as Partial<Hidden>).tries?.length ? null : [`${name} hid a word for you`, 'You have six tries.'];

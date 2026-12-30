@@ -31,10 +31,24 @@ needing a reason. It follows the real sunrise and sunset. Tell each other how yo
 are, answer the question of the day together, and count down to what comes next.
 Hold a finger on the water at the same time, and your otters hold hands.
 
+Once a day each of you shows the other one what is in front of you, straight from the
+camera. Theirs lies under a cloth until yours is there. And when there is something to
+celebrate, a birthday, your anniversary, the turn of the year, tap the sky: every rocket
+you light goes up over both of your harbours. At midnight on New Year's Eve the letters
+open that you have written for it.
+
+Whoever is new here finds eight stamps on Home, one for each first time: the first kiss, message,
+game, photo. On the day the sheet is full there are fireworks.
+
 <p>
   <img src="docs/preview/home-day.jpg" width="24%" alt="Home by day">
   <img src="docs/preview/home-page.jpg" width="24%" alt="The page below the bay: moods, the question in a bottle, tickets to coming dates">
   <img src="docs/preview/home-night.jpg" width="24%" alt="Home at night">
+</p>
+<p>
+  <img src="docs/preview/midnight.jpg" width="24%" alt="Midnight: rockets sewn into the sky over the harbour, 2027, and two otters who hold hands">
+  <img src="docs/preview/glance.jpg" width="24%" alt="Right now: an empty print for your photo, and hers under a striped cloth. Yours opens it">
+  <img src="docs/preview/stamps.jpg" width="24%" alt="Eight things to try: a sheet for stamps, three of them are there and postmarked">
 </p>
 
 ### Chat
@@ -50,12 +64,18 @@ One tick is on its way, two have arrived, blue is read.
 
 ### Together
 
-Seven small games for two phones. Each of you plays on their own, and every move is
+Thirteen small games for two phones, in boxes on a wooden shelf. Each of you plays on their own, and every move is
 on the other screen a moment later. Whoever is not there finds it as it was, and is
 shown what they missed.
 
 | Game | What you do |
 | --- | --- |
+| Carrom | Nine each, and the queen. Real wood: the discs knock, roll and fall, and your strike runs on the other phone just as you made it |
+| Hand cricket | Both choose a number from one to six, and both hands open in the same moment. The same number: out! |
+| Paper boats | Hide your five, then find theirs with two stones each |
+| Ludo | Two pieces each, one is already on its way. Your otters sit in them |
+| Tug of war | Left, right, left, right, for ten seconds. Whoever loses falls into the harbour |
+| Head, belly, feet | You draw one creature together and see only where the lines of the other one end. Then it is unfolded |
 | One more scoop | Stack gelato as high as you can. A little flag shows how high the other one is, right now |
 | A word for you | Hide a word for each other. Six tries, and a hint if you are kind |
 | The quilt | Sew a thread each. Whoever closes a patch, owns it |
@@ -70,8 +90,22 @@ stays on the wall until it is paid. Tap your own otter during a game to throw a 
 across the table. There is also a jar of reasons, a line full of wishes, and touching
 each other's fingertips through the glass.
 
+And for the evening when nobody knows what to do: a pile of cards. Right is yes, left is
+not now. Only what you *both* want is told.
+
 <p>
-  <img src="docs/preview/together.jpg" width="24%" alt="Together: games, the jar, the wishes">
+  <img src="docs/preview/together.jpg" width="24%" alt="Together: a wooden shelf with a box for every game">
+  <img src="docs/preview/game-carrom.jpg" width="24%" alt="Carrom: embroidered wood, red and blue buttons, and the queen in gold">
+  <img src="docs/preview/game-cricket.jpg" width="24%" alt="Hand cricket: two knitted gloves have opened. Six!">
+  <img src="docs/preview/game-tug.jpg" width="24%" alt="Tug of war: both otters pull, over the water">
+</p>
+<p>
+  <img src="docs/preview/game-boats.jpg" width="24%" alt="Paper boats: two hits in their sea, and your own five below">
+  <img src="docs/preview/game-ludo.jpg" width="24%" alt="Ludo, sewn on cloth, with your otters as pieces">
+  <img src="docs/preview/game-fold.jpg" width="24%" alt="Head, belly, feet: a teapot with a red head, and a cat on a skateboard">
+  <img src="docs/preview/cards.jpg" width="24%" alt="What shall we do? Draw each other. Not now, or yes">
+</p>
+<p>
   <img src="docs/preview/game-draw.jpg" width="24%" alt="What is it? Luca draws a star. Mia guesses: a crab? Crossed out. Is it a stair? So close!">
   <img src="docs/preview/game-guess.jpg" width="24%" alt="Guessing: a heart over the sea. Hart was so close, and Mia says: almost!">
   <img src="docs/preview/game-word.jpg" width="24%" alt="A word for you: paper tiles that turn over">
@@ -91,6 +125,25 @@ be opened when it rains, or after a fight.
 <p>
   <img src="docs/preview/album.jpg" width="24%" alt="The album">
   <img src="docs/preview/letter.jpg" width="24%" alt="An opened letter">
+</p>
+
+### Our 2026
+
+For four weeks around New Year a small red book lies on Home. It opens, you fall into it, and
+your year goes by: the days that were yours in cross-stitch, the very first words, two
+towers of messages, the one word that belonged to you both (guess it first), every kiss on its way over the
+water, your photos on a line, who won what, and in the end the harbour at midnight, a wish for the
+new year, and a poster to share. A needle sews its thread through all of it, to a small waltz.
+
+Tap to go on, hold to stay, pull a page back. It is counted on your phone and sent nowhere, it comes again
+every year by itself, and afterwards it stands in your album.
+
+<p>
+  <img src="docs/preview/year.jpg" width="19%" alt="Our 2026: a small red book in a dark room full of gold dust">
+  <img src="docs/preview/year-messages.jpg" width="19%" alt="4,453 messages: two towers of folded notes, and an otter on each of them">
+  <img src="docs/preview/year-kisses.jpg" width="19%" alt="793 kisses flew over the water, from one otter to the other">
+  <img src="docs/preview/year-photos.jpg" width="19%" alt="96 photos. Four of them hang on a line, with wooden pegs">
+  <img src="docs/preview/year-poster.jpg" width="19%" alt="The poster at the end: both otters in the harbour at night, and six numbers">
 </p>
 
 ### La piazza

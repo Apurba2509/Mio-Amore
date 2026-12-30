@@ -2,10 +2,18 @@
 import { store } from '@/data';
 import type { Doc } from '@/data/types';
 import type { Drawn } from '@/games/boards/Draw';
+import { Boats, scatter } from '@/games/boats';
+import { Carrom } from '@/games/carrom';
+import { type Hands } from '@/games/cricket';
+import { canDraw, type Folded } from '@/games/fold';
+import { Ludo } from '@/games/ludo';
 import { type Cones, CONES, edgesOf, Four, type Hidden, KNOW, LYING, needed, Pairs, Quilt } from '@/games/rules';
 import { close, ROUND } from '@/games/scribble';
-import { keptBy, tableOf, waitingFor } from '@/games/table';
+import { keptBy, matchOf, tableOf, waitingFor } from '@/games/table';
+import { type Pulls, ROUNDS, TICKS } from '@/games/tug';
 
+import { strikeOf } from './aim';
+import { herParts, piece, stone } from './hands';
 import { DEMO } from './seed';
 import { smile } from './smile';
 
@@ -105,9 +113,35 @@ export function herMove(id: string): boolean {
     put({ ...own, tries: [...own.tries, Array.from(mine.word, (c) => (Math.random() < warm ? c : pick([...'AEIORSTLN']))).join('')] } satisfies Hidden, true);
     return true;
   }
+  if (g.d.g === 'cricket') {
+    // One at a time, a moment after me or before me.
+    const [own, mine] = [keptBy<Hands>(moves, DEMO.them)?.p ?? [], keptBy<Hands>(moves, DEMO.me)?.p ?? []];
+    if (matchOf(g, moves, DEMO.me, DEMO.them).end !== undefined || own.length > mine.length) return false;
+    put({ p: [...own, 1 + Math.floor(Math.random() * 6)] } satisfies Hands, true);
+    return false;
+  }
+  if (g.d.g === 'tug') {
+    const [own, mine] = [keptBy<Pulls>(moves, DEMO.them)?.r ?? [], keptBy<Pulls>(moves, DEMO.me)?.r ?? []];
+    if (own.length >= mine.length || own.length >= ROUNDS) return false;
+    // About as strong as I was, sometimes a little more.
+    const n = Math.max(24, (mine[own.length].at(-1) ?? 40) * (0.86 + Math.random() * 0.22));
+    put({ r: [...own, Array.from({ length: TICKS }, (_, i) => Math.round((n * (i + 1)) / TICKS))] } satisfies Pulls, true);
+    return false;
+  }
+  if (g.d.g === 'fold') {
+    const [own, mine] = [keptBy<Folded>(moves, DEMO.them), keptBy<Folded>(moves, DEMO.me)];
+    const i = own?.s.length ?? 0;
+    if (!canDraw(own, mine)) return false;
+    put({ s: [...(own?.s ?? []), herParts[i]] } satisfies Folded, true);
+    return true;
+  }
+  if (g.d.g === 'boats') {
+    const b = tableOf(g, moves, DEMO.me, DEMO.them) as Boats;
+    if (!b.fleet[DEMO.them]) return put({ boats: scatter() }, true), true;
+  }
   if (g.d.g === 'draw') return g.d.setup.first === DEMO.them ? draws(id, moves) : guesses(id, moves);
   if (waitingFor(g, moves, DEMO.me, DEMO.them) !== 'them') return false;
   const t = tableOf(g, moves, DEMO.me, DEMO.them);
-  put(t instanceof Quilt ? quilt(t) : t instanceof Four ? four(t) : pairs(t as Pairs));
+  put(t instanceof Quilt ? quilt(t) : t instanceof Four ? four(t) : t instanceof Carrom ? strikeOf(t, 0.055) : t instanceof Ludo ? { p: piece(t) } : t instanceof Boats ? { at: stone(t) } : pairs(t as Pairs));
   return true;
 }

@@ -6,6 +6,7 @@ import { router, usePathname } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { useWindowDimensions } from 'react-native';
 
+import { VERSION } from '@/config/version';
 import { openWhen } from '@/content/letters';
 import { moodOf } from '@/content/moods';
 import { questionFor } from '@/content/questions';
@@ -28,7 +29,7 @@ import { said, tally } from './tally';
 /** Older than this and it is not news any more, only history that has just been synced. */
 const NEWS = 90_000;
 /** Written anew under the old name, or, like a photo, chosen a while before it could be sent. */
-const NEW_AGAIN = new Set<AnyDoc['k']>(['mood', 'answer', 'pinned', 'msg']);
+const NEW_AGAIN = new Set<AnyDoc['k']>(['mood', 'answer', 'pinned', 'msg', 'glance']);
 const SEEN = 'touched';
 
 /** Home listens here, so my own otter can feel it. */
@@ -53,7 +54,7 @@ export function useArrivals() {
   // "Here now" on the other phone, and gone again the moment this one is put away.
   useEffect(() => {
     if (status !== 'in' || !here) return;
-    live.set({ on: open, tz: -new Date().getTimezoneOffset() }, true);
+    live.set({ on: open, tz: -new Date().getTimezoneOffset(), v: VERSION }, true);
   }, [here, open, status]);
 
   useEffect(() => {
@@ -114,6 +115,9 @@ export function useArrivals() {
           slip({ keep: 'letter', title: `${name} broke the seal`, body: 'Your letter is being read right now.', ms: 5000 });
         } else if (d.k === 'memory') {
           slip({ keep: 'camera', title: `${name} taped something down`, body: d.d.title ?? 'Something new in the album.', onPress: () => router.navigate('/memories'), ms: 5000 });
+        } else if (d.k === 'glance' && d.d.day === dayOf()) {
+          feel.paper();
+          slip({ cast: face({ eyes: 'sparkle' }), title: `${name} shows you what they see`, body: store.get(`glance:${dayOf()}:${store.me}`) ? 'Both photos lie open on your Home page.' : 'It lies on your Home page, under a cloth. Yours takes it off.', onPress: () => router.navigate('/'), ms: 5600 });
         } else if (d.k === 'event' && Date.now() - d.at < NEWS) {
           slip({ keep: 'proud', title: `${name} wrote down a date`, body: d.d.title });
         }

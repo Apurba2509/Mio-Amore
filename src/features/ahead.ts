@@ -9,7 +9,7 @@ import { DEMO } from '@/demo/seed';
 import { addDays, dateOf, dayOf, daysBetween, milestones, nextYearly } from '@/lib/dates';
 
 import { setReminders } from './out/ring';
-import { type Dated, type Reminder, remindersFor } from './out/reminders';
+import { type Dated, lastEvening, type Reminder, remindersFor, showIsReady } from './out/reminders';
 
 export interface Ahead extends Dated {
   inDays: number;
@@ -67,7 +67,9 @@ export function questionsAhead(hour: number, now = Date.now()): Reminder[] {
 /** Everything the phone should ring for by itself, whether the app is open or not. */
 export const remindersNow = (list: Ahead[]) => {
   const p = prefs.get();
-  return [...(p.notifyDates ? remindersFor(list, Date.now(), p) : []), ...questionsAhead(p.questionHour)];
+  const now = Date.now();
+  // Whoever is with nobody is not called to the harbour.
+  return [...(p.notifyDates ? [...remindersFor(list, now, p), ...(session.state.couple ? [...showIsReady(now), ...lastEvening(now)] : [])] : []), ...questionsAhead(p.questionHour)];
 };
 
 /** Keeps the phone's reminders in step with the list. Nothing pretend ever rings. */

@@ -12,10 +12,14 @@
  *   curl "localhost:8097/mood?m=cozy&t=rain on the window"
  *   curl "localhost:8097/photo?f=assets/demo/swim.jpg&t=first swim"
  *   curl "localhost:8097/letter?t=open me"
+ *   curl "localhost:8097/later?in=30&t=..."   a letter that opens by itself in thirty seconds
+ *   curl "localhost:8097/glance?f=assets/demo/lamps.jpg"   what they see right now
+ *   curl "localhost:8097/yes?i=3,5,8"      yes to those cards with things to do
  *   curl "localhost:8097/date?t=Gelato&in=3"
  *   curl "localhost:8097/join?c=ABCD2345"  enters your code instead
  *   curl "localhost:8097/seen"             what has arrived here
  *   curl "localhost:8097/read"             looks at your messages: your ticks turn blue
+ *   curl "localhost:8097/version?v=1.2"    as if their app were that new, or that old
  *   curl "localhost:8097/off"              switches this phone off: one tick only. on switches it on again
  *   curl "localhost:8097/leave"            breaks up with you
  *   curl "localhost:8097/walk?lat=43.77&lng=11.25"
@@ -26,6 +30,7 @@
  *   curl "localhost:8097/knock?h=your.name" they would like to look in at yours, love and comment
  *   curl "localhost:8097/note?t=soup in the blue pot"   a note on your home screen; without t a drawing
  *   curl "localhost:8097/game?g=four"       starts a game, and from then on plays along
+ *   curl "localhost:8097/rockets?n=5"      sends rockets up over the harbour, on a day with fireworks
  *   curl "localhost:8097/reason?t=your laugh", "wish?t=...", "answer?t=..."
  *
  * With --answers it answers messages and kisses by itself, after ten seconds, and comes along to games.
@@ -44,9 +49,17 @@ import { newestOf } from '@/data/receipts';
 import type { Doc, TouchKind } from '@/data/types';
 import { knocker } from '@/features/out/push';
 import * as write from '@/games/moves';
+import { strikeOf } from '@/demo/aim';
+import { herParts, piece, stone } from '@/demo/hands';
+import { Boats, scatter } from '@/games/boats';
+import { Carrom } from '@/games/carrom';
+import type { Hands } from '@/games/cricket';
+import { canDraw, type Folded } from '@/games/fold';
+import { Ludo } from '@/games/ludo';
 import { Four, KNOW, Pairs, Quilt, replay, sameWord } from '@/games/rules';
 import { ROUND } from '@/games/scribble';
-import { sheetOf } from '@/games/table';
+import { judged, keptBy, sheetOf, tableOf } from '@/games/table';
+import { type Pulls, ROUNDS, TICKS } from '@/games/tug';
 import { addDays, dayOf } from '@/lib/dates';
 import { pack } from '@/lib/ink';
 
@@ -105,6 +118,32 @@ function drawAlong(p: Phone, g: Doc<'game'>, moves: Doc<'move'>[], me: string) {
   p.store.edit<'game'>(g.id, { over: { won: me } });
 }
 
+/** Takes the rope when you do, and pulls for ten seconds, live. If you are not there, it leaves a pull on it. */
+interface Pulling { t0: number; ticks: number[]; n: number }
+let pulls: Pulling | undefined;
+function pullAlong(p: Phone, id: string, sit: boolean, [mine, theirs]: readonly [Pulls | undefined, Pulls | undefined], put: (v: unknown, own?: boolean) => unknown) {
+  const [a, b] = [mine?.r.length ?? 0, theirs?.r.length ?? 0];
+  if (pulls || a >= ROUNDS || a > b) return;
+  const strong = 60 + Math.random() * 18;
+  if (!sit || a < b) return void put({ r: [...(mine?.r ?? []), Array.from({ length: TICKS }, (_, i) => Math.round((strong * (i + 1)) / TICKS))] } satisfies Pulls, true);
+  if (p.live.theirs?.n !== -1) return;
+  // Both hold it. Three, two, one, as on the phone.
+  p.live.set({ on: true, at: id, n: -1 }, true);
+  const now: Pulling = { t0: Date.now() + 2160, ticks: [], n: 0 };
+  pulls = now;
+  const f = setInterval(() => {
+    const ms = Date.now() - now.t0;
+    if (ms < 0) return;
+    now.n = Math.min(Math.round(strong), Math.floor((ms / 10_000) * strong));
+    while (now.ticks.length < Math.min(TICKS, Math.floor(ms / 500))) now.ticks.push(now.n);
+    if (now.ticks.length < TICKS) return p.live.set({ n: now.n }, true);
+    clearInterval(f);
+    p.live.set({ n: undefined }, true);
+    put({ r: [...(mine?.r ?? []), now.ticks] } satisfies Pulls, true);
+    pulls = undefined;
+  }, 250);
+}
+
 /** Any move the rules allow. It does not try to win. */
 function playAlong(p: Phone) {
   const me = p.session.state.uid!;
@@ -136,6 +175,33 @@ function playAlong(p: Phone) {
     }
     if (g.d.g === 'draw') {
       drawAlong(p, g, moves, me);
+      continue;
+    }
+    const you = p.session.state.couple!.them;
+    const sit = p.live.online && p.live.theirs?.at === g.id;
+    const both = <V>() => [keptBy<V>(moves, me), keptBy<V>(moves, you)] as const;
+    if (g.d.g === 'cricket') {
+      const [mine, theirs] = both<Hands>();
+      if (!judged(g, moves, me, you) && (mine?.p.length ?? 0) <= (theirs?.p.length ?? 0)) put({ p: [...(mine?.p ?? []), 1 + Math.floor(Math.random() * 6)] } satisfies Hands, true);
+      continue;
+    }
+    if (g.d.g === 'fold') {
+      const [mine, theirs] = both<Folded>();
+      if (canDraw(mine, theirs)) put({ s: [...(mine?.s ?? []), herParts[mine?.s.length ?? 0]] } satisfies Folded, true);
+      continue;
+    }
+    if (g.d.g === 'tug') {
+      pullAlong(p, g.id, sit, both<Pulls>(), put);
+      continue;
+    }
+    if (g.d.g === 'boats' && !moves.some((m) => m.by === me)) {
+      put({ boats: scatter() }, true);
+      continue;
+    }
+    if (g.d.g === 'carrom' || g.d.g === 'ludo' || g.d.g === 'boats') {
+      const t = tableOf(g, moves, me, you);
+      if (t.over || t.turn !== me || (t instanceof Boats && !t.ready)) continue;
+      put(t instanceof Carrom ? strikeOf(t, 0.05) : t instanceof Ludo ? { p: piece(t) } : { at: stone(t as Boats) });
       continue;
     }
     const who = [first, first === me ? p.session.state.couple!.them : me] as const;
@@ -211,12 +277,30 @@ async function main() {
       const photo = { blob, w: 900, h: 900 };
       return q.has('chat') ? p.store.put('msg', { t: 'photo', photo, text: q.get('t') ?? undefined }).id : p.store.put('memory', { title: q.get('t') ?? undefined, day: dayOf(), photos: [photo], tape: 1 }).id;
     },
+    // What is in front of them right now. It lies under a cloth until yours is there.
+    glance: async (q) => {
+      const blob = await p.blobs.put(new Uint8Array(readFileSync(q.get('f') ?? 'assets/demo/lamps.jpg')), 'jpg');
+      return p.store.put('glance', { day: dayOf(), photo: { blob, w: 840, h: 640, tiny: q.get('tiny') ?? undefined } }, { id: `glance:${dayOf()}:${p.session.state.uid}` }).id;
+    },
+    // Says yes to the cards with things to do: yes?i=3,5,8
+    yes: (q) => {
+      const id = `deck:${p.session.state.uid}`;
+      const old = p.store.get<'deck'>(id)?.d ?? { yes: [], no: [] };
+      return p.store.put('deck', { ...old, yes: [...new Set([...old.yes, ...(q.get('i') ?? '').split(',').map(Number)])] }, { id }).d;
+    },
     letter: (q) => p.store.put('letter', { to: 'you', title: '', body: q.get('t') ?? 'open me', when: { t: 'open', tag: 'rain' }, paper: 1, seal: 0 }).id,
+    // A letter that opens by itself, after so many seconds: like the one for midnight.
+    later: (q) => {
+      const d = p.store.put('letter', { to: 'you', title: '', body: q.get('t') ?? 'next year i want us to see snow', when: { t: 'day', day: dayOf() }, paper: 3, seal: 0 }, { me: true });
+      p.gifts.wrap(d.id, Date.now() + Number(q.get('in') ?? 30) * 1000, false, true);
+      return d.id;
+    },
     date: (q) => p.store.put('event', { title: q.get('t') ?? 'Gelato', day: addDays(dayOf(), Number(q.get('in') ?? 3)), icon: '', tone: '' }).id,
     join: async (q) => p.session.join(await p.session.readCode(q.get('c') ?? '')),
     // Something for your home screen: written, or drawn without a text.
     note: (q) => p.store.put('pinned', { tone: (q.get('c') ?? 'butter') as never, ...(q.has('t') ? { text: q.get('t')! } : { ink: HEARTS }) }, { id: `pinned:${p.session.state.uid}` }).id,
     // Reaches for your hand, or puts a finger on the glass (0 to 1 across and down). Without a value it lets go.
+    version: (q) => p.live.set({ v: q.get('v') ?? undefined }, true),
     hold: (q) => p.live.set({ hold: q.get('on') === '0' ? undefined : Date.now() }, true),
     tip: (q) => p.live.set({ tip: q.has('x') ? [Number(q.get('x')), Number(q.get('y') ?? 0.4)] : undefined }, true),
     here: (q) => p.live.set({ on: q.get('on') !== '0', tz: 330 }, true),
@@ -258,6 +342,11 @@ async function main() {
       return 'loved it and said something';
     },
     game: (q) => p.store.put('game', { g: q.get('g') ?? 'four', setup: { first: p.session.state.couple!.them, seed: Math.floor(Math.random() * 1e6) } }).id,
+    rockets: (q) => {
+      const n = Number(q.get('n') ?? 3);
+      const last = Array.from({ length: Math.min(5, n) }, (_, i) => [120 + ((i * 190) % 760), 220 + ((i * 130) % 300), i % 4] as [number, number, number]);
+      return p.live.set({ on: true, fire: [(p.live.mine.fire?.[0] ?? 0) + n, last] }, true);
+    },
     // She guesses, or says something.
     guess: (q) => {
       const g = p.store.get<'game'>(q.get('id') ?? '')!;

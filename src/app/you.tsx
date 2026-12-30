@@ -7,8 +7,10 @@ import Animated, { FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
+import { VERSION } from '@/config/version';
 import { session, useHome, useMe, useSession, useThem } from '@/data';
 import { usePrefs } from '@/data/prefs';
+import { openNew } from '@/features/news/Page';
 import { mayRemind } from '@/features/out/ring';
 import { askAboutKeys } from '@/features/you/keys';
 import { Passport } from '@/features/you/Passport';
@@ -109,6 +111,7 @@ export default function You() {
           <Part title="Yours">
             {demo ? null : <Entry title="Your place" now={local ? 'only on this phone' : email ?? ''} onPress={openPlace} />}
             <Entry title="Who can see what" now="only you two" onPress={openPrivate} />
+            <Entry title="What is new" now={`version ${VERSION}`} onPress={openNew} />
             <Entry title="Small print" now="who made what" onPress={openSmall} />
           </Part>
           {couple && !demo ? (

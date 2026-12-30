@@ -6,7 +6,7 @@ Widgets, notifications, and what the app does while it is closed.
 | --- | --- |
 | `box.ts` | The paint box: letters, paper, otters, wool, tape, and a sheet to paint on. Without the graphics chip, because an iPhone forbids it in the background |
 | `paint.ts` | Paints a widget as a picture: days, ticket, stamp, prints, note. Each one upright and wide. Also a face for a notification |
-| `boards.ts` | The game that is lying open, as it lies there. One painter for each game |
+| `boards.ts`, `tables.ts` | The game that is lying open, as it lies there. One painter for each game. Paper boats: only what you have found out about theirs, because people look at each other's home screens |
 | `turns.ts` | When a page is turned: midnight, dawn, dusk. Pure, tested for every half hour |
 | `hang.ts` | Works out what each widget shows now and in the next twelve days, paints only what is not painted yet, for the exact size it has, and hangs it up |
 | `names.ts`, `Widgets.android.tsx`, `Widgets.ios.tsx` | The names, and the way to each kind of phone. On Android the frames are ours: `modules/home-screen` |
@@ -14,7 +14,7 @@ Widgets, notifications, and what the app does while it is closed.
 | `cards.ts` | What a notification says. Pure, tested in `tests/unit/cards.test.ts` |
 | `Note.android.tsx` | The layout of a notification on Android: their otter's face, what they said, something to give back |
 | `ring.ts` | Channels, sounds, reminders the phone keeps by itself, showing cards |
-| `reminders.ts` | Which dates deserve a reminder, and when. Pure, tested |
+| `reminders.ts` | Which dates deserve a reminder, and when, and the one on 18 December: "Our 2026 is ready". Pure, tested |
 | `wake.ts` | Runs when the phone wakes the closed app, or when the other phone knocks |
 | `push.ts` | The knock: "something came", never what. Does nothing until there is an Expo project |
 

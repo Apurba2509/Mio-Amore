@@ -1,15 +1,19 @@
 /** Things for two: games, the jar, the wishes, and everything you have told each other so far. */
+import { useIsFocused } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { memo, useMemo } from 'react';
+import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { GAMES, gameOf, type GameId } from '@/content/games';
+import { type GameId, gameOf, GAMES } from '@/content/games';
 import { QUESTIONS } from '@/content/questions';
 import { useList, useSession, useThem } from '@/data';
 import { openAnswer } from '@/features/home/sheets';
+import { isNewGame, sayIfTheyLack } from '@/features/news/state';
 import { Room } from '@/features/Room';
 import { Cover } from '@/features/together/Covers';
+import { Cupboard } from '@/features/together/Cupboard';
+import { Deck } from '@/features/together/Deck';
 import { Jar } from '@/features/together/Jar';
 import { Wishes } from '@/features/together/Wishes';
 import { feel } from '@/feel';
@@ -19,17 +23,17 @@ import { startGame } from '@/games/useGame';
 import { ago } from '@/lib/dates';
 import { enter } from '@/lib/enter';
 import { DOCK_H } from '@/paper/Dock';
-import { Fibre, Ink, Press, rest, usePaper } from '@/paper/kit';
+import { Fibre, Ink, Press, rest, Stitched, usePaper } from '@/paper/kit';
 import { slip } from '@/paper/Over';
-import type { CardName } from '@/paper/theme';
 import { UnderClock } from '@/paper/UnderClock';
 
-const TONES: Record<GameId | 'touch', CardName> = { gelato: 'butter', word: 'marina', quilt: 'sage', four: 'marina', draw: 'butter', pairs: 'blush', know: 'sage', touch: 'blush' };
+/** More open games than this, and the shelf below them slips out of sight. */
+const FEW = 3;
 
 const Together = memo(function Together() {
   const t = usePaper();
   const inset = useSafeAreaInsets();
-  const { uid = '' } = useSession();
+  const { uid = '', couple } = useSession();
   const them = useThem();
   const games = useList('game');
   const moves = useList('move');
@@ -45,14 +49,25 @@ const Together = memo(function Together() {
     answers.forEach((a) => by.set(a.d.q, (by.get(a.d.q) ?? 0) + 1));
     return [...by].filter(([, n]) => n > 1).map(([q]) => QUESTIONS.find((x) => x.id === q)).filter((q): q is NonNullable<typeof q> => !!q).reverse();
   }, [answers]);
-  const begin = (id: GameId | 'touch') => {
-    if (!them.here) return slip({ keep: 'cup', title: 'It takes two', body: `Bring ${them.name} here first.` });
+  const now = useRef({ games, uid, them });
+  now.current = { games, uid, them };
+  const begin = useCallback((id: GameId | 'touch') => {
+    const { them: who } = now.current;
+    if (!who.here) return slip({ keep: 'cup', title: 'It takes two', body: `Bring ${who.name} here first.` });
     feel.paper();
     if (id === 'touch') return enter('/touch');
-    const open = games.find((g) => !g.d.over && g.d.g === id);
+    sayIfTheyLack(id);
+    const open_ = now.current.games.find((g) => !g.d.over && g.d.g === id);
     // Only the first tap may start one.
-    enter(() => `/play/${open?.id ?? startGame(id, uid)}`, `play ${id}`);
-  };
+    enter(() => `/play/${open_?.id ?? startGame(id, now.current.uid)}`, `play ${id}`);
+  }, []);
+  const lies = going.map((x) => x.id).sort().join();
+  const open = useMemo(() => new Set(lies.split(',')), [lies]);
+  const [every, setEvery] = useState(false);
+  // Looked at again whenever this page is in front: a box that was opened loses its flag.
+  const front = useIsFocused();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const fresh = useMemo(() => new Set(GAMES.filter((g) => isNewGame(g.id)).map((g) => g.id)), [front, couple?.id]);
   return (
     <View style={[s.fill, { backgroundColor: t.ground }]}>
       <StatusBar style={t.night ? 'light' : 'dark'} animated />
@@ -63,7 +78,7 @@ const Together = memo(function Together() {
         </Ink>
         {going.length ? (
           <View style={s.going}>
-            {going.slice(0, 4).map((x) => {
+            {going.slice(0, every ? going.length : FEW).map((x) => {
               const { g, who, at } = x;
               const c = t[who === 'me' ? 'butter' : 'cream'];
               const now = whatNow(x, moves, uid, them.name);
@@ -84,6 +99,7 @@ const Together = memo(function Together() {
                 </Press>
               );
             })}
+            {going.length > FEW ? <Stitched title={every ? 'Only the first ones' : `And ${going.length - FEW} more`} color={t.soft} onPress={() => { feel.paper(); setEvery(!every); }} /> : null}
           </View>
         ) : null}
         <View>
@@ -95,27 +111,10 @@ const Together = memo(function Together() {
               </Ink>
             ) : null}
           </View>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.shelf}>
-            {[{ id: 'touch' as const, name: 'Fingertips', line: 'Find each other on the glass.' }, ...GAMES].map((g, i) => {
-              const c = t[TONES[g.id]];
-              return (
-                <Press key={g.id} label={`${g.name}. ${g.line}`} tilt={((i * 3) % 5) * 0.5 - 1} onPress={() => begin(g.id)} style={[s.box, { backgroundColor: c.bg }, rest(t, 1)]}>
-                  <View style={s.under}>
-                    <Fibre card strength={0.8} />
-                  </View>
-                  <Cover id={g.id} size={104} />
-                  <Ink kind="h3" color={c.ink}>
-                    {g.name}
-                  </Ink>
-                  <Ink kind="small" color={c.ink} style={s.line}>
-                    {g.line}
-                  </Ink>
-                </Press>
-              );
-            })}
-          </ScrollView>
+          <Cupboard onPick={begin} going={open} fresh={fresh} />
         </View>
         <Owed them={them} />
+        {them.here ? <Deck key={couple?.id} /> : null}
         <Jar />
         <Wishes />
         {both.length ? (
@@ -145,9 +144,6 @@ const s = StyleSheet.create({
   under: { ...StyleSheet.absoluteFill, overflow: 'hidden', pointerEvents: 'none' },
   words: { flex: 1, gap: 1 },
   head: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginHorizontal: 22, marginBottom: 10 },
-  shelf: { paddingHorizontal: 22, paddingVertical: 8, gap: 16 },
-  box: { width: 152, padding: 14, borderRadius: 3, gap: 4 },
-  line: { opacity: 0.85 },
   told: { paddingHorizontal: 22, gap: 2 },
   q: { paddingVertical: 11, borderBottomWidth: 1 },
 });

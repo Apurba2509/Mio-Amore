@@ -1,6 +1,6 @@
 /** Words written on the sky: hello, how long, how far. */
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeInDown, FadeOutUp } from 'react-native-reanimated';
 import Svg, { Circle, Path } from 'react-native-svg';
 
@@ -13,7 +13,7 @@ import { css, type Light } from '@/scene/light';
 const MODES = ['days', 'years', 'weeks', 'hours'] as const;
 type Mode = (typeof MODES)[number];
 
-function useRollUp(target: number, go: boolean, ms = 1300) {
+export function useRollUp(target: number, go: boolean, ms = 1300) {
   const [n, setN] = useState(0);
   useEffect(() => {
     if (!go) return;
@@ -33,9 +33,10 @@ function useRollUp(target: number, go: boolean, ms = 1300) {
 const glow = (l: Light) => (l.ink[0] < 0.6 ? { textShadowColor: 'rgba(255,244,226,0.55)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 12 } : { textShadowColor: 'rgba(30,22,34,0.34)', textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 14 });
 
 /** `room` is the height of free sky between the greeting and the rooftops. */
-export function Together({ since, light, go = true, room = 200 }: { since: string; light: Light; /** Start counting. */ go?: boolean; room?: number }) {
+export function Together({ since, light, go = true, room = 200, onSky }: { since: string; light: Light; /** Start counting. */ go?: boolean; room?: number; /** There are fireworks today. Beside the number it is the sky one taps. */ onSky?: (x: number, y: number) => void }) {
   // A little less sky, a little smaller. Hardly any, and it goes on one line.
   const k = Math.min(1, room / 158);
+  const { width } = useWindowDimensions();
   const low = k < 0.78;
   const today = useToday();
   const [mode, setMode] = useState<Mode>(() => (MODES.includes(kv.get('counter') as Mode) ? (kv.get('counter') as Mode) : 'days'));
@@ -76,7 +77,7 @@ export function Together({ since, light, go = true, room = 200 }: { since: strin
     );
   const parts = ([[span.years, 'year'], [span.months, 'month'], [span.days, 'day']] as const).filter(([n], i) => n > 0 || (i === 2 && !span.years && !span.months));
   return (
-    <Pressable onPress={next} accessibilityRole="button" accessibilityLabel={`${spanText(span)} together`} accessibilityHint="Shows it in days, years, weeks or hours" style={[s.box, { minHeight: low ? 58 : 124 * k }]}>
+    <Pressable onPress={(e) => (onSky && Math.abs(e.nativeEvent.pageX - width / 2) > width * 0.27 ? onSky(e.nativeEvent.pageX, e.nativeEvent.pageY) : next())} accessibilityRole="button" accessibilityLabel={`${spanText(span)} together`} accessibilityHint="Shows it in days, years, weeks or hours" style={[s.box, { minHeight: low ? 58 : 124 * k }]}>
       <Animated.View key={mode} entering={FadeInDown.duration(420)} exiting={FadeOutUp.duration(160)} style={s.center}>
         {mode === 'days' ? (days ? one(rolled.toLocaleString('en'), days === 1 ? 'day together' : 'days together') : one('Day one', 'of everything')) : null}
         {mode === 'weeks' ? one(Math.floor(days / 7).toLocaleString('en'), days % 7 ? `weeks and ${days % 7} ${days % 7 === 1 ? 'day' : 'days'}` : 'weeks together') : null}

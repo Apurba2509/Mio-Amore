@@ -14,6 +14,7 @@ import { type SharedValue, useDerivedValue, useSharedValue } from 'react-native-
 
 import { Drawn, SHARP } from './Drawn';
 import { type Cast, FeltOtter, OTTER_H, OTTER_W } from './FeltOtter';
+import { FireInTheSky, FireLight, FireOnTheWater, type Rocket } from './Fireworks';
 import { ARRIVALS, FAR, festoon, LAND, LANTERN, type Piece, POLES, STAGE } from './harbour';
 import { type Pictures, usePictures } from './images';
 import { type Light, type RGB } from './light';
@@ -45,6 +46,8 @@ export interface WorldProps {
   hopThem: SharedValue<number>;
   /** Up to four rings on the water: x, y, when it started, strength. */
   pokes: SharedValue<number[]>;
+  /** Only on days with something to celebrate. */
+  rockets?: SharedValue<Rocket[]>;
   /** The paper the sea runs out onto. */
   page?: Page;
   /** Called once, when everything is painted. */
@@ -268,7 +271,7 @@ function Beam({ time, light, k }: { time: SharedValue<number>; light: Light; k: 
   );
 }
 
-export const World = memo(function World({ width, height, level: nextLevel, light, time, tilt, me: nextMe, them: nextThem, gap, reachMe, reachThem, hopMe, hopThem, pokes, page, onReady }: WorldProps) {
+export const World = memo(function World({ width, height, level: nextLevel, light, time, tilt, me: nextMe, them: nextThem, gap, reachMe, reachThem, hopMe, hopThem, pokes, rockets, page, onReady }: WorldProps) {
   const wanted = usePictures(useMemo(() => needed(nextLevel, nextMe, nextThem), [nextLevel, nextMe, nextThem]));
   const { get } = wanted;
   // A new face or a new house appears when its pictures are in. Until then the
@@ -319,6 +322,7 @@ export const World = memo(function World({ width, height, level: nextLevel, ligh
   const joined = useDerivedValue(() => Math.max(0, Math.min(reachMe.get(), reachThem.get()) - 0.6) / 0.4 * (1 - Math.min(1, gap.get() * 6)));
   const heartT = useDerivedValue(() => { const t = time.get(); const b = 1 + 0.14 * Math.max(0, Math.sin(t * 5.4)) ** 3; return [{ translateX: cx }, { translateY: oy - size * 0.20 - 4 * Math.sin(t * 1.3) }, { scale: ((size * 0.27) / SPRITES.keep_heart.fw) * b }, { translateX: -SPRITES.keep_heart.fw / 2 }, { translateY: -SPRITES.keep_heart.fh / 2 }] as Transforms3d; });
 
+  const fire = rockets && { rockets, time, width, waterY, night: light.stars > 0.2 };
   return (
     // The scene covers every pixel, so Android can give it a surface of its own.
     <Drawn opaque width={width} height={height + (page ? LIP : 0)}>
@@ -343,6 +347,7 @@ export const World = memo(function World({ width, height, level: nextLevel, ligh
           <Cloud name="cloud2" time={time} tilt={tilt} width={width} y={waterY * 0.07} scale={(width * 0.27) / 330} speed={1.5} start={0.86} get={get} light={light} />
           <Cloud name="cloud1" time={time} tilt={tilt} width={width} y={waterY * 0.335} scale={(width * 0.38) / 330} speed={2.6} start={0.44} get={get} light={light} />
           <Cloud name="cloud3" time={time} tilt={tilt} width={width} y={waterY * 0.42} scale={(width * 0.29) / 330} speed={3.5} start={1.42} get={get} light={light} />
+          {fire ? <FireInTheSky {...fire} /> : null}
           {here.has('balloon') ? <Group transform={t2}><Prop piece={ARRIVALS.find((a) => a.id === 'balloon')!.pieces[0]} get={get} light={light} k={k} waterY={waterY} move={float} /></Group> : null}
           <Group transform={t2}>
             <Prop piece={FAR} get={get} light={light} k={k * 1.06} waterY={waterY} />
@@ -358,6 +363,7 @@ export const World = memo(function World({ width, height, level: nextLevel, ligh
             <ImageShader image={texture as unknown as SkImage} fit="fill" rect={{ x: 0, y: 0, width, height: shoreH }} tx="clamp" ty="decal" />
           </Shader>
         </Fill>
+        {fire ? <FireOnTheWater {...fire} height={height} /> : null}
       </Group>
       {ready ? (
         <Group>
@@ -387,6 +393,7 @@ export const World = memo(function World({ width, height, level: nextLevel, ligh
           </Group>
         </Group>
       ) : null}
+      {fire ? <FireLight {...fire} /> : null}
       {page ? <Shoreline width={width} height={height} time={time} light={light} page={page} /> : null}
     </Drawn>
   );

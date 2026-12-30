@@ -8,23 +8,36 @@ import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { type GameId, gameOf } from '@/content/games';
+import type { Look } from '@/data/look';
 import { store, useList, useSession } from '@/data';
 import { buzz, feel, play as sound } from '@/feel';
+import { Boats } from '@/games/boats';
+import { BoatsBoard } from '@/games/boards/Boats';
+import { CarromBoard } from '@/games/boards/Carrom';
+import { CricketBoard } from '@/games/boards/Cricket';
 import { DrawBoard } from '@/games/boards/Draw';
+import { FoldBoard } from '@/games/boards/Fold';
 import { FourBoard } from '@/games/boards/Four';
 import { GelatoBoard } from '@/games/boards/Gelato';
 import { KnowBoard } from '@/games/boards/Know';
+import { LudoBoard } from '@/games/boards/Ludo';
 import { PairsBoard } from '@/games/boards/Pairs';
 import { QuiltBoard } from '@/games/boards/Quilt';
+import { TugBoard } from '@/games/boards/Tug';
 import { settles, WordBoard } from '@/games/boards/Word';
+import { Carrom } from '@/games/carrom';
 import { woolFor } from '@/games/colours';
+import type { Hands } from '@/games/cricket';
+import { type Folded, PARTS } from '@/games/fold';
 import { HowMark } from '@/games/How';
+import { Ludo } from '@/games/ludo';
 import { clear } from '@/games/moves';
 import { type Cones, CONES, Four, type Hidden, highest, Pairs, Quilt } from '@/games/rules';
 import { Seats } from '@/games/Seats';
 import { Stake } from '@/games/Stake';
-import { drawingOf, judged, keptBy, meetAt, tableOf, waitingFor } from '@/games/table';
-import { startGame, useGame, useReplay } from '@/games/useGame';
+import { drawingOf, judged, keptBy, matchOf, meetAt, tableOf, waitingFor } from '@/games/table';
+import { type Pulls, rounds } from '@/games/tug';
+import { ballsSeen, startGame, useGame, useReplay } from '@/games/useGame';
 import { dayOf } from '@/lib/dates';
 import { burst } from '@/paper/Burst';
 import { Arrow } from '@/paper/Calendar';
@@ -37,7 +50,11 @@ import { GLIDE } from '@/theme';
 const NOTHING = () => {};
 const NONE: never[] = [];
 /** The ball falls, the thread is sewn, the cone tips over. Only then is it said who won. */
-const SUSPENSE: Record<string, number> = { quilt: 650, four: 800, pairs: 900, gelato: 500 };
+const SUSPENSE: Record<string, number> = { quilt: 650, four: 800, pairs: 900, gelato: 500, carrom: 500, ludo: 300, boats: 1500, cricket: 300, tug: 300, fold: 3600 };
+/** How long each move is seen, when several of them have come while I was away. */
+const PACE: Record<string, number> = { pairs: 2250, carrom: 420, ludo: 420, boats: 1500 };
+/** Here something rolls, walks or flies, and the board says when it lies still. */
+const SLOW = new Set(['carrom', 'ludo', 'boats']);
 
 /** The end, as soon as everybody could see it. What had ended before I came is told at once. */
 function useTold<T>(over: T | undefined, wait: number) {
@@ -60,15 +77,27 @@ export default function Play() {
   const p = useGame(id);
   const { game, moves, me, them, uid, play, end } = p;
   const kind = game?.d.g;
+  const what = gameOf(kind ?? '');
   /** Both do the same for themselves, whenever they like. */
-  const own = kind === 'gelato' || kind === 'word';
+  const own = what?.way === 'own' && kind !== 'know';
   const awake = useAwake();
-  const onBoard = kind === 'quilt' || kind === 'four' || kind === 'pairs';
-  const { shown, catchingUp } = useReplay(id, onBoard ? moves : NONE, awake, kind === 'pairs' ? 2250 : 1050);
+  /** There is one board, and it follows from the moves. */
+  const onBoard = what?.way === 'turns' || kind === 'boats';
+  /** My strike rolls, or somebody pulls: that is not a move yet, but it will be one. */
+  const [rolls, setRolls] = useState(false);
+  const { shown, catchingUp, missed, rested, rest } = useReplay(id, onBoard ? moves : NONE, awake, { pace: PACE[kind ?? ''] ?? 1050, slow: SLOW.has(kind ?? ''), loose: kind === 'boats', rolls });
   const table = useMemo(() => (game && onBoard ? tableOf(game, moves.slice(0, shown), uid, them.uid) : undefined), [game, moves, onBoard, shown, them.uid, uid]);
-  const done = useMemo(() => table?.over ?? (game && (own || kind === 'draw') ? judged(game, moves, uid, them.uid) : undefined), [game, kind, moves, own, table?.over, them.uid, uid]);
+  /** As it lies there. The numbers under the names count no further, or they would tell what is only about to fall. */
+  const lies = useMemo(() => (rested === shown || !game || !onBoard ? table : tableOf(game, moves.slice(0, rested), uid, them.uid)), [game, moves, onBoard, rested, shown, table, them.uid, uid]);
+  /** Cricket and the rope: how many balls or rounds there have been, and how many of them have been seen. */
+  const played = useMemo(() => (!game ? 0 : kind === 'cricket' ? matchOf(game, moves, uid, them.uid).balls : kind === 'tug' ? rounds(keptBy<Pulls>(moves, uid), keptBy<Pulls>(moves, them.uid)).length : 0), [game, kind, moves, them.uid, uid]);
+  const [seen, setSeen] = useState(() => (kind === 'cricket' ? ballsSeen(id, keptBy<Hands>(moves, uid)?.p.length ?? 0, keptBy<Hands>(moves, them.uid)?.p.length ?? 0) : played));
+  /** Whose move is still running. What it means is told when it lies still. My own stone does not keep me from throwing the next one. */
+  const runs = rested < shown ? (moves[shown - 1]?.by === uid ? 'me' : 'them') : seen < played ? 'me' : false;
+  const busy = rolls ? 'me' : kind === 'boats' && runs === 'me' ? false : runs;
+  const done = useMemo(() => table?.over ?? (game && !onBoard ? judged(game, moves, uid, them.uid) : undefined), [game, moves, onBoard, table?.over, them.uid, uid]);
   // What the moves say counts more than what somebody has written down.
-  const over = catchingUp ? undefined : done?.won && game?.d.over?.won !== done.won ? done : game?.d.over ?? done;
+  const over = catchingUp || busy ? undefined : done?.won && game?.d.over?.won !== done.won ? done : game?.d.over ?? done;
   const [a, b] = woolFor(me.look.dye, them.look.dye);
   const colours = useMemo(() => ({ [uid]: a, [them.uid ?? 'nobody']: b }), [a, b, them.uid, uid]);
   const turn = game ? waitingFor(game, moves, uid, them.uid) : 'over';
@@ -76,7 +105,8 @@ export default function Play() {
   const heard = useRef(shown);
   useEffect(() => {
     const last = moves[shown - 1];
-    if (shown > heard.current && last && last.by !== uid && kind !== 'four') {
+    // The others make their own noise when something lands, knocks or rolls.
+    if (shown > heard.current && last && last.by !== uid && (kind === 'quilt' || kind === 'pairs')) {
       buzz('medium');
       sound('plop', 0.3);
     }
@@ -92,7 +122,7 @@ export default function Play() {
   useEffect(() => {
     if (!told || known.current) return;
     known.current = true;
-    if (told.won === uid || kind === 'know' || (kind === 'draw' && told.won)) {
+    if (told.won === uid || kind === 'know' || kind === 'fold' || (kind === 'draw' && told.won)) {
       feel.fanfare();
       burst({ kind: 'confetti' });
     } else if (kind === 'draw') feel.paper();
@@ -102,10 +132,14 @@ export default function Play() {
     feel.pop();
     play(v);
   }, [play]);
+  /** One that has made its own noise already. */
+  const quietly = useCallback((v: unknown) => play(v), [play]);
+  const hide = useCallback((boats: unknown) => play({ boats }, true), [play]);
 
   const [word, setWord] = useState<string>();
   // On the way out the button keeps the words it had when it was pressed.
   const [going, setGoing] = useState<string>();
+  const pressed = useRef(0);
   // How it stands between the two of you, all games together.
   const games = useList('game');
   const score = useMemo(() => {
@@ -143,12 +177,16 @@ export default function Play() {
   if (status === 'out') return <Redirect href="/" />;
   if (!game) return <View style={[s.fill, { backgroundColor: t.ground }]} />;
   const w = Math.min(width - 32, 420);
-  const mine = turn === 'me' && !over && !catchingUp;
+  const mine = turn === 'me' && !over && !catchingUp && !busy;
+  /** Whose turn it is to look at: as long as theirs still rolls, it is theirs. */
+  const plays = busy && onBoard ? busy : turn;
   const won = { me: told?.won === uid, them: !!told?.won && told.won !== uid };
-  const quiet = kind === 'know' || kind === 'draw';
-  const mood = (me: boolean) => (!told ? undefined : (me ? won.me : won.them) || !told.won || kind === 'draw' ? 'glad' : 'sad');
+  const quiet = !!what?.calm;
+  /** Nobody has done anything yet that could change who wins. As long as that is so, one can still say what one plays for. */
+  const untouched = table instanceof Boats ? !table.ready : kind === 'cricket' ? !matchOf(game, moves, uid, them.uid).balls : !moves.length;
+  const mood = (me: boolean) => (!told ? undefined : (me ? won.me : won.them) || !told.won || quiet ? 'glad' : 'sad');
   const counts = (): [number, number] | undefined => {
-    if (table instanceof Quilt || table instanceof Pairs) return [table.count(uid), table.count(them.uid ?? 'nobody')];
+    if (lies && !(lies instanceof Four) && !(lies instanceof Boats && !lies.ready)) return [lies.count(uid), lies.count(them.uid ?? 'nobody')];
     return kind === 'gelato' ? [highest(keptBy<Cones>(moves, uid)), highest(keptBy<Cones>(moves, them.uid))] : undefined;
   };
   const say = () => {
@@ -159,11 +197,18 @@ export default function Play() {
       return left ? `${left} ${left === 1 ? 'cone' : 'cones'} left` : `${them.name} is still at it`;
     }
     if (kind === 'word') return mine ? (keptBy<Hidden>(moves, uid) ? 'Find it' : 'Hide one') : `${them.name} is still at it`;
+    if (kind === 'cricket') return (matchOf(game, moves, uid, them.uid, seen).innings === 0) === (game.d.setup.first === uid) ? 'You bat' : 'You bowl';
+    if (kind === 'tug') return 'Best of three';
+    if (kind === 'fold') return turn === 'me' ? `The ${PARTS[keptBy<Folded>(moves, uid)?.s.length ?? 0]}` : `${them.name} draws`;
+    if (table instanceof Boats && !table.ready) return table.fleet[uid] ? `${them.name} hides` : 'Hide yours';
     if (kind === 'draw') return game.d.setup.first === uid ? (drawingOf(game, moves) === 'done' ? `${them.name} guesses` : 'You draw') : drawingOf(game, moves) === 'none' ? `${them.name} draws` : 'You guess';
-    if (catchingUp) return 'While you were away';
-    return mine ? 'Your turn' : `${them.name}’s turn`;
+    if (missed) return 'While you were away';
+    return (busy ? busy === 'me' : table?.turn === uid) ? 'Your turn' : `${them.name}’s turn`;
   };
   const again = () => {
+    // Two quick taps, and there would be two tables.
+    if (Date.now() - pressed.current < 900) return;
+    pressed.current = Date.now();
     if (next) return router.replace(`/play/${next.id}`);
     // The one who lost begins. After a drawing, the pencil changes hands.
     const first = kind === 'draw' ? (game.d.setup.first === uid ? them.uid ?? uid : uid) : over?.won === uid ? them.uid ?? uid : uid;
@@ -192,20 +237,22 @@ export default function Play() {
     </>
   );
   const said = say();
+  /** Whoever began sits first. */
+  const looks = game.d.setup.first === uid ? ([me.look, them.look] as [Look, Look]) : ([them.look, me.look] as [Look, Look]);
   return (
     <View style={[s.fill, { backgroundColor: t.ground }]}>
       <StatusBar style={t.night ? 'light' : 'dark'} animated />
       <Fibre />
       {/* Whoever writes sees what they write, and the button below it. */}
-      <KeyboardAwareScrollView bottomOffset={kind === 'draw' ? 26 : 150} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1, paddingTop: inset.top + 8, paddingBottom: inset.bottom + 32, paddingHorizontal: 16, gap: 14 }}>
+      <KeyboardAwareScrollView scrollEnabled={kind !== 'tug' || !busy} bottomOffset={kind === 'draw' ? 26 : 150} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1, paddingTop: inset.top + 8, paddingBottom: inset.bottom + 32, paddingHorizontal: 16, gap: 14 }}>
         <View style={s.top}>
           <Arrow to={-1} label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace('/together'))} />
           <Ink kind="h2">{gameOf(kind ?? '')?.name}</Ink>
           {kind ? <HowMark g={kind as GameId} them={them.name} first={!over && !catchingUp} /> : <View style={s.gap} />}
         </View>
-        <Seats id={id} me={me} them={them} turn={turn} over={!!over} counts={counts()} colours={[a, b]} moods={[mood(true), mood(false)]}>
+        <Seats id={id} me={me} them={them} turn={plays} over={!!over} counts={counts()} colours={[a, b]} moods={[mood(true), mood(false)]} hush={kind === 'boats'}>
           <Animated.View key={word && !told ? word : said} entering={FadeIn.duration(200)}>
-            <Ink kind={word && !told ? 'small' : 'h3'} center soft={(!mine || !!word) && !told}>
+            <Ink kind={word && !told ? 'small' : 'h3'} center soft={(plays !== 'me' || !!word) && !told}>
               {said}
             </Ink>
             {word && !told ? (
@@ -214,7 +261,7 @@ export default function Play() {
               </Ink>
             ) : null}
           </Animated.View>
-          {!quiet || kind === 'know' ? <Stake id={id} stake={game.d.stake} open={!moves.length && !over} /> : null}
+          {!quiet || kind === 'know' ? <Stake id={id} stake={game.d.stake} open={untouched && !over} /> : null}
         </Seats>
         {/* A board lies in the middle of the table, and so do two cards to choose from. Words and drawings begin at the top. */}
         <View style={[s.board, (table || own || (kind === 'know' && !over)) && s.mid]}>
@@ -222,8 +269,11 @@ export default function Play() {
           <Animated.View layout={GLIDE} style={s.lies}>
             {table instanceof Quilt ? <QuiltBoard q={table} width={w} colours={colours} me={a} mine={mine} onPlay={move} /> : null}
             {table instanceof Four ? <FourBoard f={table} width={w} colours={colours} me={a} mine={mine} onPlay={move} /> : null}
-            {table instanceof Pairs ? <PairsBoard g={table} uid={uid} width={w} colours={colours} looks={game.d.setup.first === uid ? [me.look, them.look] : [them.look, me.look]} mine={mine} onPlay={move} /> : null}
-            {table && !told ? (
+            {table instanceof Pairs ? <PairsBoard g={table} uid={uid} width={w} colours={colours} looks={looks} mine={mine} onPlay={move} /> : null}
+            {table instanceof Carrom ? <CarromBoard c={table} uid={uid} name={them.name} width={w} colours={colours} mine={mine} over={!!told} onPlay={quietly} onBusy={setRolls} onRest={rest} /> : null}
+            {table instanceof Ludo ? <LudoBoard l={table} uid={uid} name={them.name} width={w} colours={colours} looks={looks} mine={mine} onPlay={quietly} onRest={rest} /> : null}
+            {table instanceof Boats ? <BoatsBoard b={table} uid={uid} name={them.name} width={w} colours={colours} mine={mine} over={!!told} onPlay={quietly} onHide={hide} onRest={rest} /> : null}
+            {table && !told && (kind === 'quilt' || kind === 'four' || kind === 'pairs') ? (
               <Ink kind="small" faint center style={s.rule}>
                 {gameOf(kind ?? '')?.line}
               </Ink>
@@ -232,10 +282,13 @@ export default function Play() {
             {kind === 'word' ? <WordBoard p={p} width={w} /> : null}
             {kind === 'draw' ? <View style={s.wide}><DrawBoard p={p} onWord={setWord} /></View> : null}
             {kind === 'know' ? <View style={s.wide}><KnowBoard p={p} /></View> : null}
+            {kind === 'cricket' ? <CricketBoard p={p} width={w} colours={colours} onShown={setSeen} /> : null}
+            {kind === 'tug' ? <TugBoard p={p} width={w} over={!!told} onBusy={setRolls} onShown={setSeen} /> : null}
+            {kind === 'fold' ? <FoldBoard p={p} width={w} /> : null}
           </Animated.View>
         </View>
         {told && kind !== 'gelato' ? (
-          <Animated.View entering={FadeInDown.delay(kind === 'know' || kind === 'draw' ? 500 : 160).duration(320)} style={s.again}>
+          <Animated.View entering={FadeInDown.delay(quiet ? 500 : 160).duration(320)} style={s.again}>
             {end_()}
           </Animated.View>
         ) : null}

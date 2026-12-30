@@ -18,6 +18,7 @@ const batches = {
   otter: [
     otter('body', 0, { NOINNER: 1 }), otter('head', 1, BARE),
     ...[0, 1, 2, 3, 4, 5].map((i) => otter(`arm${i}`, 2, {}, { reach: i / 5, spp: 36, crop: [300, 150, 600, 420] })),
+    // The bow is cut off where the tuft of hair begins. Its loop was rounded by hand afterwards (the first 15 columns), so do that again after rendering it anew.
     otter('wear_bow', 3, { ...BARE, WEAR: 1 }, { crop: [330, 390, 560, 620] }), otter('wear_scarf', 3, { ...BARE, WEAR: 10 }, { crop: [80, 40, 520, 360] }),
   ],
   faces: [

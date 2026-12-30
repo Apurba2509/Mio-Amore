@@ -25,7 +25,7 @@ export const knock = ({ to, os }: PushAddress) =>
     : { to, priority: 'high', ttl: 3600 * 24, title: 'Mio Amore', body: 'Something came for you.', sound: 'note_soft.wav', mutableContent: true, _contentAvailable: true, data: { knock: 1 } };
 
 /** Documents worth knocking for. A profile change or a read mark is not. */
-export const WORTH = new Set(['msg', 'touch', 'pinned', 'mood', 'answer', 'letter', 'opened', 'memory', 'event', 'gift', 'wish', 'reason', 'game', 'move']);
+export const WORTH = new Set(['msg', 'touch', 'pinned', 'mood', 'answer', 'letter', 'opened', 'memory', 'event', 'gift', 'wish', 'reason', 'game', 'move', 'glance']);
 
 interface PushDeps {
   /** Their address, if they have one and are not looking at the app right now. */

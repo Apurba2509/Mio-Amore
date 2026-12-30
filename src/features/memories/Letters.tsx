@@ -264,14 +264,15 @@ export const openLetter = (id: string) => sheet.open(<ReadSheet id={id} />);
 
 /* ----------------------------------------------------------------- writing */
 
-export function WriteSheet() {
+/** `midnight`: for the first second of a new year. Then there is nothing to choose about when. */
+export function WriteSheet({ midnight }: { midnight?: { day: Day; year: number } }) {
   const t = usePaper();
   const them = useThem();
   const today = dayOf();
   const [body, setBody] = useState('');
-  const [when, setWhen] = useState<LetterWhen>({ t: 'now' });
-  const [day, setDay] = useState<Day>(addDays(today, 30));
-  const [paper, setPaper] = useState(0);
+  const [when, setWhen] = useState<LetterWhen>(midnight ? { t: 'day', day: midnight.day } : { t: 'now' });
+  const [day, setDay] = useState<Day>(midnight?.day ?? addDays(today, 30));
+  const [paper, setPaper] = useState(midnight ? 3 : 0);
   const [seal, setSeal] = useState(0);
   const [n, setN] = useState(0);
   const press = useSharedValue(1);
@@ -287,26 +288,27 @@ export function WriteSheet() {
     const w: LetterWhen = when.t === 'day' ? { t: 'day', day } : when;
     const later = w.t === 'day';
     const d = store.put('letter', { to: 'you', title: '', body: body.trim(), when: w, paper, seal }, { me: later });
-    if (later) gifts.wrap(d.id, at(day, 8), false, true);
+    if (later) gifts.wrap(d.id, at(day, midnight ? 0 : 8), false, true);
     play('seal', 0.6);
     buzz('success');
     sheet.close();
     burst({ kind: 'sparkles', n: 16 });
-    slip({ keep: 'letter', title: 'Sealed', body: later ? `${them.name} sees the envelope, and it opens on ${longDate(day)}.` : `${them.name} finds it in the album.`, ms: 4600 });
+    slip({ keep: 'letter', title: 'Sealed', body: midnight ? 'It opens at midnight, on the second.' : later ? `${them.name} sees the envelope, and it opens on ${longDate(day)}.` : `${them.name} finds it in the album.`, ms: 4600 });
   };
   return (
     <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} style={s.scroll} contentContainerStyle={s.in}>
-      <Ink kind="h1">A letter for {them.name}</Ink>
+      <Ink kind="h1">{midnight ? `For ${midnight.year}` : `A letter for ${them.name}`}</Ink>
       <Shake n={n}>
-        <LetterPaper value={body} onChange={setBody} placeholder={`${them.name}, my love,`} max={6000} />
+        <LetterPaper value={body} onChange={setBody} placeholder={midnight ? `${them.name}, next year i want us to` : `${them.name}, my love,`} max={6000} />
       </Shake>
-      <Ink kind="h3">When may it be opened?</Ink>
-      <View style={s.picks}>
+      {midnight ? <Ink soft>{them.name} sees that something is waiting, but not what. It opens at midnight.</Ink> : null}
+      {midnight ? null : <Ink kind="h3">When may it be opened?</Ink>}
+      {midnight ? null : <View style={s.picks}>
         <Pick label="Right away" on={when.t === 'now'} onPress={() => setWhen({ t: 'now' })} />
         <Pick label="On a day" on={when.t === 'day'} onPress={() => setWhen({ t: 'day', day })} />
         {OPEN_WHEN.map((o) => <Pick key={o.id} label={`When ${o.says}`} on={when.t === 'open' && when.tag === o.id} onPress={() => setWhen({ t: 'open', tag: o.id })} />)}
-      </View>
-      {when.t === 'day' ? <Calendar value={day} onChange={setDay} from={addDays(today, 1)} /> : null}
+      </View>}
+      {when.t === 'day' && !midnight ? <Calendar value={day} onChange={setDay} from={addDays(today, 1)} /> : null}
       <View style={s.make}>
         <Envelope width={148} paper={paper} seal={seal} />
         <View style={s.choose}>

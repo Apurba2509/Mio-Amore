@@ -2,7 +2,7 @@
 
 Mio Amore is an app for two people. This page says in plain words what it keeps,
 where, and who can read it. It describes the app as it is in this repository, version
-1.0. If the app changes, this page changes with it, and the history of this file shows how.
+1.1. If the app changes, this page changes with it, and the history of this file shows how.
 
 ## In short
 
@@ -13,10 +13,17 @@ where, and who can read it. It describes the app as it is in this repository, ve
 
 ## What only the two of you can read
 
-Messages, photos, films, voice notes, letters, drawings, dates, answers, moods, wishes,
-games, notes for the home screen, and where you are. They are sealed on the phone
+Messages, photos (also the one of every day), films, voice notes, letters, drawings, dates, answers, moods, wishes,
+what you said to the cards with things to do, games, notes for the home screen, and where you are. They are sealed on the phone
 (AES-256-GCM) with a key that only your two phones know. The server keeps sealed
 envelopes. What you mark as yours alone is sealed with a key that only you have.
+
+**"Our 2026"**, the show of your year, is counted on your phone from what lies there anyway. Nothing of it is
+sent anywhere, not even sealed. The poster at the end has only numbers and your two names on it, never anything
+that you wrote and none of your photos, and it leaves the phone only if you share it yourself.
+
+**Which version of the app you have** goes to your partner's phone, sealed like everything else, so that it can
+say when one of you is behind.
 
 **Where you are** is only shared while you have switched it on, only with your partner,
 and it stops by itself. Only the latest place is kept, not where you have been.

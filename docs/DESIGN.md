@@ -44,7 +44,16 @@ neon, no stock icons as decoration, no emoji as interface, no "Welcome back!".
 | The album | A book with a page for every month | `memories/Spread.tsx` |
 | A letter | An envelope with a wax seal you break yourself | `memories/Envelope.tsx` |
 | Reasons why you | A jar, drawn one at a time | `together/Jar.tsx` |
-| Games | A quilt, wool in glass tubes, felt faces, a drawing pad, two rows of cards | `src/games/boards` |
+| Games | Boxes on a wooden shelf, with their names on the front edge | `together/Cupboard.tsx` |
+| In the boxes | Embroidered wood with buttons, a sewn cloth, knitted gloves that show a number, boats folded from letter paper, a rope over the harbour, a strip folded twice, a quilt, wool in glass tubes, felt faces, a drawing pad | `src/games/boards` |
+| Something to celebrate | Rockets sewn into the sky: every spark is a stitch | `scene/Fireworks.tsx` |
+| What is in front of you right now | Two taped prints, one under a thin striped cloth | `home/Glance.tsx` |
+| Things you could do | A pile of cards: right is yes, left is not now | `together/Deck.tsx` |
+| A year | A small red book that opens, and one falls into it. Every page is a sheet of coloured paper with a torn edge, says one thing, and shows it instead of telling it: messages are two towers of notes, kisses fly over the water, photos hang on a line | `year/show` |
+| What runs through a year | One needle with a thread. It sews itself through every page, and is never cut | `year/show/thread.tsx` |
+| A year of two who have just met | A calendar leaf with crosses over their few days, instead of an almost empty map | `Leaf` in `scenes1.tsx` |
+| Something new in the app | A small newspaper page, once. Then cards on Home, and little flags on the boxes | `features/news` |
+| The first weeks | A sheet for eight stamps, postmarked with the day | `home/Firsts.tsx` |
 | The way to the map | A folded map on Home, with a face or an empty ring for each of you. It is always there: whoever has never shared a place would not find the map otherwise | `home/MapScrap.tsx` |
 | The map | Streets on cotton paper, two felt faces, a red thread along the real way | `src/features/map` |
 | A short film | A strip of film with its holes | `piazza/Film.tsx` |

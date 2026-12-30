@@ -241,9 +241,32 @@ documents. The whole state is worked out from the moves (`games/rules.ts` and
 who won, and nothing can be lost. A move is on the other phone in about a tenth of a
 second plus the way through the internet (`tests/cloud/games.test.ts` measures it).
 
-- **In turns:** quilt, four in a row, faces. Each move is a document `move:<game>:<n>`.
-- **Each for themselves, whenever they like:** one more scoop, a word for you. Each has one
-  sheet of their own, `move:<game>:<person>`, and `judged()` says who won when both are done.
+Which kind a game is stands in `content/games.ts` (`way`):
+
+- **In turns** (`turns`): carrom, Ludo, quilt, four in a row, faces. Each move is a document `move:<game>:<n>`.
+- **Each for themselves, whenever they like** (`own`): hand cricket, tug of war, head belly feet, one more
+  scoop, a word for you, do you know me. Each has one sheet of their own, `move:<game>:<person>`, and
+  `judged()` says who won when both are done.
+- **First something is made, then it goes in turns** (`made`): paper boats (both hide theirs at the same
+  time) and the drawing. What was made is never thrown away for a second table.
+- **Carrom** (`games/carrom.ts`) is real wood: twenty discs, 240 steps a second, worked out on the thread
+  that draws. Whoever strikes sends how they struck, what fell and how it lay afterwards. The other phone
+  runs the same strike before their eyes and then lays everything where it was said to be, so even if two
+  phones should ever differ in the last digit, no board does. `step()` runs four times for every picture and
+  is written plainly for that reason: no small arrays, no unpacking. Everything that moves is one Skia
+  drawing (`Rolling`), because twenty views of their own came to 37 pictures a second instead of 55 to 60.
+- **The die in Ludo** belongs to the table: throw number n follows from the seed (`rollOf`), so both see the same.
+- **Hand cricket**: a ball is played when both sheets have it. Each phone gets the other one's number before it is
+  shown, and nothing on the screen may give it away: neither the hand nor the title (`onShown`).
+- **Tug of war** is live if both hold the rope (`live.n`: -1 is holding it, then the number of pulls, four times
+  a second). What counts in the end are the two sheets, with a number for every half second. So whoever comes
+  later pulls against the very pull the other one left there.
+- **A move takes its time.** Something rolls, walks or flies, and until it lies still no next move is laid out, nobody can
+  play, no number changes, and nobody is told who won. A move counts as running from the first picture on, and
+  the board says when it is over (`onRest`, `rested` in `useReplay`). The other way round, with a board that says when it
+  begins, one picture had always been painted already: "Your turn" flashed up before their striker had even
+  moved, and the score knew what was only about to fall. Before a board hands over a move of its own it takes back
+  `onBusy`, or the move waits for the board and the board for the move.
 - **Drawing** is one move that grows: `move:<game>:0` is written again after every stroke
   (at most every 900 ms, and only if the other one is at the table), marked `open`. The
   other phone draws what is new and may guess already. Without `open` it is done: only
@@ -271,9 +294,92 @@ second plus the way through the internet (`tests/cloud/games.test.ts` measures i
 - **One more scoop** runs entirely on the animation thread, with fourteen scoops that take
   turns (`boards/Gelato.tsx`), so it stays smooth however high the pile gets.
 
-A new game needs: rules with a test, a few short lines that explain it (`how` in
-`content/games.ts`), a board in `games/boards/`, a cover in `together/Covers.tsx`, a painter in `out/boards.ts` for the widget, a sentence in
-`out/cards.ts`, and a move for the pretend partner in `demo/play.ts` and `tests/robot.ts`.
+A new game needs: rules with a test, an entry in `content/games.ts` (with `how`, a few short lines that explain
+it), its place in `table.ts`, a board in `games/boards/`, a box for the shelf in `together/Covers.tsx`, a painter in
+`out/tables.ts` for the widget, a sentence in `out/cards.ts`, and a move for the pretend partner in
+`demo/play.ts` and for `tests/robot.ts`. Then play it on Android against the robot: every one of the six from
+December 2026 had a fault that no test and no browser had shown.
+
+## Days to celebrate
+
+`lib/feasts.ts` (pure, tested) says which days are: the turn of the year, your anniversary, round numbers of
+days, both birthdays, 14 February. On such a day there are rockets over the harbour (`scene/Fireworks.tsx`). They
+are part of the scene, behind the houses, and the water carries their light. A rocket is seven numbers, and what
+every spark does follows from them. A tap on the sky sends one up on both phones (`live.fire`: how many so
+far, and the last five). At the turn of the year (`home/Feast.tsx`) the days in the sky give way to the last
+hour, the last ten seconds and the new number, there is a show of a minute, and the two otters take each
+other's hand. `/?eve=20` makes it twenty seconds to midnight, `/?eve=-36` shows the finale.
+The screen stays on for the last ten minutes and the show (`lib/stay.ts`): most phones go dark after thirty
+seconds, and nobody touches a countdown. The same at a table, as long as both of you sit there.
+
+A **letter for midnight** is an ordinary letter that opens by itself (`gifts.ts`), at the first second of the
+first day, by the clock of the one who wrote it.
+
+## Things of every day, and of the year
+
+- **Right now** (`home/Glance.tsx`, `glance:<day>:<uid>`): one photo a day from each of you, straight from the
+  camera. Theirs lies under a cloth until yours is there, and is not even fetched before. When the day is
+  over everything lies open: nothing is taken away from whoever missed it.
+- **What shall we do?** (`together/Deck.tsx`, `content/ideas.ts`): the same pile of cards for both. Each has one
+  sheet, `deck:<uid>`, with what they said. Only what both want is told, and pegged up as `wish:idea:<n>`, so
+  two phones that find out at once make one wish and not two. What the other one wants comes a little
+  earlier in the pile, never twice in a row (`pile`, tested). The list of ideas is append only.
+
+## The show of a year
+
+"Our 2026" (`app/year.tsx`) has thirteen pages at most, and next year it is "Our 2027" by itself. A page that
+would be empty is not in it (`year/show/pages.tsx`), and two people who began in December get a calendar leaf instead
+of a map of the whole year. It lies on Home from 18 December to 14 January (`FROM`, `UNTIL` in `lib/year.ts`),
+says so with one notification on the evening of the 18th, and stands in the album afterwards.
+
+- **Counting** (`lib/year.ts`, pure, tested) goes through what lies on the phone anyway, and nothing of it is sent.
+  Forty thousand messages in one go would be seconds of a frozen screen, so `yearSoon` counts in slices while the
+  cover is already there. It begins when the store is open and not before: the notification opens this page
+  from a closed app, and the first version counted an empty phone then.
+- **The player** (`year/show/Show.tsx`): sheets of paper with a torn edge. `cam` says where one is (2.4 is on the
+  way from page 2 to page 3). Every page has one clock in seconds, and everything on it follows from that clock: a
+  finger that rests holds the whole page, and going back shows it from the beginning. `door` lets a page do
+  something first when one wants to go on (the book opens, the answer is shown), `wait` lets it wait.
+- **Smooth**: a style with a `transform` counts as changed every time it is worked out, even if nothing in it
+  changed, and React Native then goes through the page. So no style reads the clock of the page. Each
+  has its small part of it (`useSeg`, `useLands`, `useWhile`) that stands still before and after its
+  moment. And what moves together is one drawing: the towers with whoever sits on them, the kisses with the
+  water, the photos on their line.
+- **Heights**: what stands below a heading asks where the heading really ends (`useEnd`). Shares of the screen looked
+  right on a large phone and ran through the words on a small one.
+- **The poster** (`poster.ts`) is painted with the same tools as the widgets, 1080 by 1920, as high as a story. Only
+  numbers are on it, nothing that was written. Its file has the same name every time, so it is shown with
+  `cachePolicy="none"`: otherwise tomorrow shows the numbers of today.
+
+Four things that are fine in a browser and wrong on Android, all of them found here:
+
+1. A finished `Picture` takes no notice of the `opacity` of the `Group` it lies in. Give it its paleness when it is
+   recorded, or keep it outside until its time has come.
+2. `x.set(...)` and then `x.get()` in the same breath gives the old value, because the new one is on its way to the
+   other thread.
+3. Skia cannot open an address that begins with `data:`, and says nothing. `useSkImage` (`scene/images.ts`) can.
+4. Every `opaque` canvas (the sea) is a layer of its own behind the app. If there are two, the one that was made last
+   is in front, whatever the screen on top is. So the one on top has to come later.
+
+While building: `/lab/guest?go=year%3Fy%3D2026`, and `/year?y=2026&at=5` begins on page 5.
+
+## How somebody hears of something new
+
+Nobody looks for it in the settings. `content/news.ts` says what a version has brought, and `features/news/Page.tsx`
+shows it: change both with every version that people will notice. The rest happens by itself (`features/news`, tested):
+
+- The phone remembers which version ran here last (`noteRun`). After an update the page "What is new" comes up
+  **once**, when Home is calm, and never around midnight on New Year's Eve.
+- Then **cards** lie on top of Home, each with something to try. A card is gone as soon as you have tried it, or put
+  it away. The new boxes on the shelf wear a small flag until they have been opened. After 45 days all of it is over.
+- Two phones, two versions: each tells the other one its number, sealed, with "I am here" (`live.v`). Whoever is
+  behind is told that there is a new version, and whoever starts a game that the other one does not have yet
+  is told that as well.
+- For **new couples** nothing is new, so they never see any of that. For their first 30 days they have a sheet with
+  eight free places for stamps: the first kiss, message, answer, game, photo of right now, note, date and letter
+  (`lib/firsts.ts`). On the day it is full there are fireworks.
+
+While building: `/lab/guest?news=1` and `/lab/guest?young=3`.
 
 ## The square
 
@@ -293,11 +399,11 @@ Widgets, notifications and the closed app: [src/features/out/README.md](../src/f
 
 ## Tests
 
-- `tests/unit` (129): encryption, store, dates, the calendar, typing, two clocks that do not agree, readable colours, the village, the
+- `tests/unit` (186): encryption, store, dates, the calendar, typing, two clocks that do not agree, readable colours, the village, the
   marbled paper, reminders, chat rows, street tiles and ways, game rules, what
   notifications say, films on their way out, cutting a profile photo, and that
   every spring names its mass. A few seconds.
-- `tests/cloud` (65): real accounts on a local Firebase. Signing up, codes, two
+- `tests/cloud` (68): real accounts on a local Firebase. Signing up, codes, two
   people entering codes at once, syncing, offline, breaking up, lost passwords,
   a phone-only account that becomes a real one, an old phone that must not write
   over newer pages, every game between two phones played to its end with a stopwatch,

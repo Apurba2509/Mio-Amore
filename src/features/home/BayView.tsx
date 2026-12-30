@@ -10,6 +10,7 @@ import { usePaper } from '@/paper/theme';
 import { useAwake } from '@/scene/clock';
 import { daylight, useDaylight } from '@/scene/daylight';
 import type { Cast } from '@/scene/FeltOtter';
+import type { Rocket } from '@/scene/Fireworks';
 import { loadPictures } from '@/scene/images';
 import { type SpriteName, SPRITES } from '@/scene/sprites';
 import { useTilt } from '@/scene/tilt';
@@ -26,7 +27,7 @@ export interface BayHandle {
 /** An arm going out: slowly, through water. */
 const REACH = { mass: 1, damping: 15, stiffness: 62 };
 
-export const BayView = memo(function BayView({ ref, width, height, level, time, me, them, apart, theyHold, onHold, onHeld, onTapMe, onTapThem, onTogether, onReady, children }: {
+export const BayView = memo(function BayView({ ref, width, height, level, time, me, them, apart, theyHold, rockets, onSky, onHold, onHeld, onTapMe, onTapThem, onTogether, onReady, children }: {
   ref?: Ref<BayHandle>;
   width: number;
   height: number;
@@ -37,6 +38,9 @@ export const BayView = memo(function BayView({ ref, width, height, level, time, 
   /** 0 side by side, 1 the far ends of the bay. */
   apart: number;
   theyHold: boolean;
+  /** Fireworks, on days that deserve them. Then a tap on the sky is one more. */
+  rockets?: SharedValue<Rocket[]>;
+  onSky?: (x: number, y: number) => void;
   onHold?: (on: boolean) => void;
   onHeld?: (seconds: number) => void;
   onTogether?: (on: boolean) => void;
@@ -205,6 +209,7 @@ export const BayView = memo(function BayView({ ref, width, height, level, time, 
     onDeactivate: (e) => {
       'worklet';
       if (e.canceled) return;
+      if (onSky && e.y < waterY * 0.94) return scheduleOnRN(onSky, e.x, e.y);
       if (e.y > waterY) {
         const i = nextPoke.get();
         nextPoke.set((i + 1) % 4);
@@ -221,7 +226,7 @@ export const BayView = memo(function BayView({ ref, width, height, level, time, 
 
   return (
     <View style={{ width, height }}>
-      <World width={width} height={height} level={level} light={light} time={time} tilt={tilt} me={me} them={them} gap={gap} reachMe={reachMe} reachThem={reachThem} hopMe={hopMe} hopThem={hopThem} pokes={pokes} page={page} onReady={onReady} />
+      <World width={width} height={height} level={level} light={light} time={time} tilt={tilt} me={me} them={them} gap={gap} reachMe={reachMe} reachThem={reachThem} hopMe={hopMe} hopThem={hopThem} pokes={pokes} rockets={rockets} page={page} onReady={onReady} />
       <Animated.View style={[s.glow, glow]} />
       <GestureDetector gesture={gesture}>
         <View style={StyleSheet.absoluteFill} accessible accessibilityRole="image" accessibilityLabel={them ? 'Your bay, with the two of you in it' : 'Your bay. The swim ring next to you is kept for someone'} accessibilityHint="Rest a finger here to reach out. Drag across the sky to change the hour." />

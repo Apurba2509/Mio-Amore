@@ -6,15 +6,20 @@
 import { Directory, File, Paths } from 'expo-file-system';
 import { PixelRatio, Platform } from 'react-native';
 
-import { gameOf } from '@/content/games';
+import { type GameId, gameOf } from '@/content/games';
 import { moodOf } from '@/content/moods';
 import { files, kv, meNow, session, store, themNow } from '@/data';
 import type { Uid } from '@/data/types';
 import { aheadNow } from '@/features/ahead';
 import { faceFor } from '@/features/home/casting';
-import { goingOn } from '@/games/going';
+import { Boats } from '@/games/boats';
+import { Carrom } from '@/games/carrom';
+import type { Folded } from '@/games/fold';
+import { goingOn, whatNow } from '@/games/going';
+import { Ludo } from '@/games/ludo';
 import { type Cones, Four, type Hidden, highest, Pairs, Quilt } from '@/games/rules';
-import { drawingOf, keptBy, sheetOf, tableOf } from '@/games/table';
+import { drawingOf, keptBy, matchOf, sheetOf, tableOf } from '@/games/table';
+import { type Pulls, rounds } from '@/games/tug';
 import { addDays, dateOf, dayOf, daysBetween, spokenDate, weekday } from '@/lib/dates';
 import { getSun } from '@/lib/sun';
 import type { CardName } from '@/paper/palette';
@@ -135,16 +140,27 @@ function game(now: number, uid: Uid, other: Uid | undefined): Entry {
   const drew = top.id === 'draw' && drawingOf(top.g, own) === 'done' ? sheetOf(top.g, own) : undefined;
   // Their drawing waits for a guess: then the name of the game is the question.
   const title = top.id === 'draw' && drew && myTurn ? `${them.name} drew it for you` : gameOf(top.id)?.name ?? '';
-  const says = !myTurn ? `${them.name} is ${top.id === 'draw' && !drew ? 'drawing' : top.id === 'gelato' ? 'stacking' : top.id === 'word' ? (theirWord ? 'guessing' : 'hiding one') : 'thinking'}`
+  const doing: Partial<Record<GameId, string>> = { draw: drew ? undefined : 'drawing', fold: 'drawing', gelato: 'stacking', word: theirWord ? 'guessing' : 'hiding one', cricket: 'choosing', tug: 'warming up' };
+  const says = !myTurn ? `${them.name} is ${doing[top.id] ?? 'thinking'}`
     : top.id === 'draw' ? (drew ? 'What is it?' : 'Draw something')
       : top.id === 'gelato' ? (theirCones > cones ? `Beat ${theirCones}` : 'One more scoop')
-        : top.id === 'word' ? (word ? 'Find the word' : 'Hide a word') : 'Your turn';
+        : top.id === 'know' ? 'Your turn' : whatNow(top, moves, uid, them.name);
   const board = (): Board => {
     if (top.id === 'draw') return { kind: 'draw', ink: (drew?.d.v as { ink?: never } | undefined)?.ink };
     if (top.id === 'know') return { kind: 'know' };
     if (top.id === 'gelato') return { kind: 'gelato', mine: cones, theirs: theirCones };
     if (top.id === 'word') return { kind: 'word', word: theirWord?.word, tries: word?.tries ?? [] };
     const t = tableOf(top.g, own, uid, other);
+    if (top.id === 'cricket') {
+      const m = matchOf(top.g, own, uid, other);
+      const first = top.g.d.setup.first === uid;
+      return { kind: 'cricket', mine: m.runs[first ? 0 : 1], theirs: m.runs[first ? 1 : 0], bats: (m.innings === 0) === first ? 'me' : 'them' };
+    }
+    if (top.id === 'tug') return { kind: 'tug', rounds: rounds(keptBy<Pulls>(own, uid), keptBy<Pulls>(own, other)) };
+    if (top.id === 'fold') return { kind: 'fold', parts: keptBy<Folded>(own, uid)?.s.length ?? 0 };
+    if (t instanceof Carrom) return { kind: 'carrom', c: t, flip: t.side(uid) === 1 };
+    if (t instanceof Ludo) return { kind: 'ludo', l: t, flip: t.side(uid) === 1 };
+    if (t instanceof Boats) return { kind: 'boats', b: t, me: uid };
     if (t instanceof Four) return { kind: 'four', f: t };
     if (t instanceof Pairs) return { kind: 'pairs', g: t, looks: top.g.d.setup.first === uid ? [me.look, them.look] : [them.look, me.look] };
     return { kind: 'quilt', q: t as Quilt };

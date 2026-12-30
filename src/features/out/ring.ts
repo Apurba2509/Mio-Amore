@@ -73,7 +73,7 @@ export function setReminders(list: Reminder[]) {
       const ask = r.id.startsWith('ask:');
       await Notifications.scheduleNotificationAsync({
         identifier: r.id,
-        content: { title: r.title, body: r.body, sound: ask ? 'note_soft.wav' : 'note_home.wav', color: BRAND.colour, data: { url: '/' } },
+        content: { title: r.title, body: r.body, sound: ask ? 'note_soft.wav' : 'note_home.wav', color: BRAND.colour, data: { url: r.to ?? '/' } },
         trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: r.at, channelId: ask ? 'question' : 'dates' },
       });
     }

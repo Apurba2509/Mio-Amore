@@ -2,10 +2,18 @@
 import assert from 'node:assert/strict';
 import { after, afterEach, test } from 'node:test';
 
+import { strikeOf } from '@/demo/aim';
+import { herParts } from '@/demo/hands';
+import { Boats, cellsOf, scatter, SEA } from '@/games/boats';
+import { Carrom } from '@/games/carrom';
+import type { Hands } from '@/games/cricket';
+import type { Folded } from '@/games/fold';
+import { Ludo } from '@/games/ludo';
 import * as write from '@/games/moves';
 import { type Cones, CONES, Four, type Hidden, LYING, Pairs, Quilt, replay } from '@/games/rules';
 import { agree, type Clock, remaining, ROUND, turn } from '@/games/scribble';
-import { judged, keptBy, meetAt, overOf, tableOf, waitingFor } from '@/games/table';
+import { judged, keptBy, matchOf, meetAt, overOf, tableOf, waitingFor } from '@/games/table';
+import { type Pulls, TICKS } from '@/games/tug';
 
 import { couple, type Phone, switchOff, until, wait } from '../helpers';
 
@@ -92,11 +100,13 @@ const pick = <A,>(a: A[]) => a[Math.floor(Math.random() * a.length)];
 
 test('every game in turns, played to its end by two phones as fast as they can: always the same board, and the same winner', async () => {
   const [A, B] = await couple('Apurba', 'Mia');
-  for (const g of ['four', 'quilt', 'pairs']) {
+  for (const g of ['four', 'quilt', 'pairs', 'ludo', 'carrom']) {
     const id = write.start(A.store, g, me(A));
     await until(() => !!B.store.get(id), `${g} is on the other table`);
     const choose = (t: ReturnType<typeof seen>) => {
       if (t instanceof Four) return pick(t.cols.map((c, i) => (c.length < 6 ? i : -1)).filter((i) => i >= 0));
+      if (t instanceof Ludo) return { p: pick(t.options()) ?? -1 };
+      if (t instanceof Carrom) return strikeOf(t, 0.03);
       if (t instanceof Quilt) return pick(Array.from({ length: LYING * 2 }, (_, e) => e).filter((e) => !t.sewn.has(e)));
       const cards = (t as Pairs).cards.map((_, i) => i).filter((i) => !(t as Pairs).found[i]);
       const a = pick(cards);
@@ -118,6 +128,66 @@ test('every game in turns, played to its end by two phones as fast as they can: 
     await until(() => JSON.stringify(game(A, id).d.over) === JSON.stringify(game(B, id).d.over) && !!game(A, id).d.over, 'and it is written down once');
     console.log(`${g}: ${n} moves in ${Math.round(performance.now() - t0)} ms, ${Math.round((performance.now() - t0) / n)} for each`);
   }
+});
+
+test('paper boats: both hide in the same second, then stones fly until one fleet is gone, and both phones agree', async () => {
+  const [A, B] = await couple('Apurba', 'Mia');
+  const id = write.start(A.store, 'boats', me(A));
+  await until(() => !!B.store.get(id), 'the sea is there');
+  for (const p of [A, B]) write.playOwn(p.store, id, { boats: scatter() });
+  await until(() => [A, B].every((p) => (seen(p, id) as Boats).ready), 'both fleets are hidden');
+  await until(() => [A, B].map((p) => {
+    const b = seen(p, id) as Boats;
+    if (!b.over && b.turn === me(p)) {
+      const sea = you(p);
+      const free = Array.from({ length: SEA * SEA }, (_, c) => c).filter((c) => !b.hit[sea].has(c));
+      // Knows a little too much, or it would take all night.
+      const right = b.fleet[sea]!.flatMap(cellsOf).filter((c) => !b.hit[sea].has(c));
+      write.play(p.store, id, { at: Math.random() < 0.6 ? pick(right) : pick(free) });
+    }
+    return !!(seen(p, id) as Boats).over;
+  }).every(Boolean), 'one fleet is gone', 40_000);
+  await until(() => moves(A, id).length === moves(B, id).length, 'nothing is still on its way');
+  assert.deepEqual((seen(A, id) as Boats).over, (seen(B, id) as Boats).over);
+  assert.deepEqual([...(seen(A, id) as Boats).hit[me(A)]].sort(), [...(seen(B, id) as Boats).hit[me(A)]].sort());
+});
+
+test('hand cricket and tug of war: both write in the same moment, again and again, and not one number is lost', async () => {
+  const [A, B] = await couple('Apurba', 'Mia');
+  const id = write.start(A.store, 'cricket', me(A));
+  await until(() => !!B.store.get(id), 'the pitch is there');
+  const mine = (p: P) => keptBy<Hands>(moves(p, id), me(p))?.p ?? [];
+  const theirs = (p: P) => keptBy<Hands>(moves(p, id), you(p))?.p ?? [];
+  await until(() => [A, B].map((p) => {
+    const m = matchOf(game(p, id), moves(p, id), me(p), you(p));
+    if (m.end === undefined && mine(p).length <= theirs(p).length) write.playOwn(p.store, id, { p: [...mine(p), 1 + Math.floor(Math.random() * 6)] } satisfies Hands);
+    return m.end !== undefined;
+  }).every(Boolean), 'somebody has won', 40_000);
+  assert.deepEqual([mine(A), theirs(A)], [theirs(B), mine(B)]);
+  assert.deepEqual(judged(game(A, id), moves(A, id), me(A), you(A)), judged(game(B, id), moves(B, id), me(B), you(B)));
+
+  const rope = write.start(B.store, 'tug', me(B));
+  await until(() => !!A.store.get(rope), 'the rope is there');
+  const round = (n: number) => Array.from({ length: TICKS }, (_, i) => Math.round((n * (i + 1)) / TICKS));
+  // A pulls twice while B is still thinking.
+  write.playOwn(A.store, rope, { r: [round(70)] } satisfies Pulls);
+  write.playOwn(A.store, rope, { r: [round(70), round(50)] } satisfies Pulls);
+  write.playOwn(B.store, rope, { r: [round(60)] } satisfies Pulls);
+  write.playOwn(B.store, rope, { r: [round(60), round(49)] } satisfies Pulls);
+  await until(() => [A, B].every((p) => judged(game(p, rope), moves(p, rope), me(p), you(p))?.won === me(A)), 'both know who takes a bath');
+});
+
+test('head, belly, feet: two strips wander back and forth, and at the end both phones unfold the same two', async () => {
+  const [A, B] = await couple('Apurba', 'Mia');
+  const id = write.start(A.store, 'fold', me(A));
+  await until(() => !!B.store.get(id), 'the paper is there');
+  for (let i = 0; i < 3; i++) {
+    await until(() => [A, B].every((p) => waitingFor(game(p, id), moves(p, id), me(p), you(p)) === 'me'), `both can draw part ${i}`);
+    for (const p of [A, B]) write.playOwn(p.store, id, { s: [...(keptBy<Folded>(moves(p, id), me(p))?.s ?? []), herParts[i]] } satisfies Folded);
+  }
+  await until(() => [A, B].every((p) => !!judged(game(p, id), moves(p, id), me(p), you(p))), 'both are done');
+  assert.deepEqual(keptBy<Folded>(moves(A, id), me(B)), keptBy<Folded>(moves(B, id), me(B)));
+  assert.equal(keptBy<Folded>(moves(A, id), me(B))!.s.length, 3);
 });
 
 test('games in which each plays on their own: both at once, and nothing gets in the way of the other', async () => {

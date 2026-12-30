@@ -1,17 +1,17 @@
 /** The game you are in the middle of, painted for the home screen: the board as it lies there, and whose turn it is. */
 import { ClipOp, Skia, TileMode } from '@shopify/react-native-skia';
 
-import type { GameId } from '@/content/games';
+import { gameOf } from '@/content/games';
 import type { Look } from '@/data/look';
 import type { Drawing } from '@/data/types';
 import { FACES } from '@/features/home/casting';
 import { COLS, Four, LYING, marksOf, Pairs, PAIRS, Quilt, QUILT, ROWS } from '@/games/rules';
 import { FLUFF, HEART } from '@/games/shapes';
-import type { CardName } from '@/paper/palette';
 import type { Cast } from '@/scene/FeltOtter';
 
 import { CARD, fill, fitted, grain, type Letters, loadLetters, otter, paint, picture, sheet, type SkCanvas, stroke, TONES, wool, words } from './box';
 import { isWide, WORDY } from './paint';
+import { boats, carrom, cricket, folded, ludo, type More, tug } from './tables';
 
 export type Board =
   | { kind: 'quilt'; q: Quilt }
@@ -23,9 +23,9 @@ export type Board =
   /** How high each of us has got. */
   | { kind: 'gelato'; mine: number; theirs: number }
   /** My tries at the word they hid. Without a word they have not hidden one yet. */
-  | { kind: 'word'; word?: string; tries: string[] };
+  | { kind: 'word'; word?: string; tries: string[] }
+  | More;
 
-export const GAME_TONES: Record<GameId | 'touch', CardName> = { gelato: 'butter', word: 'marina', quilt: 'sage', four: 'marina', draw: 'butter', pairs: 'blush', know: 'sage', touch: 'blush' };
 type Colours = Record<string, string>;
 type Tooth = Awaited<ReturnType<typeof picture>>;
 
@@ -192,7 +192,7 @@ function tiles(c: SkCanvas, l: Letters, tooth: Tooth, o: { word?: string; tries:
 export async function paintGame({ board, title, says, turn, me, them, colours, w, h }: { board?: Board; title: string; says: string; turn: 'me' | 'them'; me: Cast; them: Cast; colours: Colours; w: number; h: number }) {
   const [l, tooth, mine, theirs] = [await loadLetters(), await picture(CARD), await otter(me), await otter(them)];
   const cards = board?.kind === 'pairs' ? await pairs(board.g, board.looks) : undefined;
-  const t = TONES[board ? GAME_TONES[board.kind] : 'blush'];
+  const t = TONES[board ? gameOf(board.kind)!.tone : 'blush'];
   const mineIs = colours.me ?? Object.values(colours)[0];
   const [a, b] = [mineIs, Object.values(colours).find((x) => x !== mineIs) ?? mineIs];
   const wide = isWide(w, h, board ? WORDY : undefined);
@@ -228,6 +228,12 @@ export async function paintGame({ board, title, says, turn, me, them, colours, w
       else words(l, '?', { face: 'Yeseva', size: 560, w: 1000, align: 'center', color: '#D9C0A2', lead: 1 }).paint(c, 0, 180);
     } else if (board.kind === 'gelato') gelato(c, l, tooth, board, [a, b]);
     else if (board.kind === 'word') tiles(c, l, tooth, board);
+    else if (board.kind === 'carrom') carrom(c, tooth, board, colours);
+    else if (board.kind === 'ludo') ludo(c, tooth, board, colours);
+    else if (board.kind === 'boats') boats(c, tooth, board, colours);
+    else if (board.kind === 'cricket') cricket(c, l, tooth, board, [a, b]);
+    else if (board.kind === 'tug') tug(c, tooth, board, [a, b]);
+    else if (board.kind === 'fold') folded(c, tooth, board, [a, b]);
     else {
       // Two cards to choose from.
       for (const [dx, tone, tilt] of [[0, 'butter', -5], [510, 'marina', 4]] as const) {

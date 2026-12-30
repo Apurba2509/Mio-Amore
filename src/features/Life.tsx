@@ -16,10 +16,12 @@ import { toChat } from './chat/warm';
 import { forgetOutside } from './forget';
 import { useMissedLinks } from './links';
 import { stopIfOver } from './map/spots';
+import { useNews } from './news/useNews';
 import { stayInTouch } from './online';
 import { refreshWidgets, sendKisses } from './out/hang';
 import { askThePhone, mayRemind, onTapped, putAway } from './out/ring';
 import { keepWaking, openTheDoor } from './out/wake';
+import { useMatches } from './together/Deck';
 import { askAboutKeys } from './you/keys';
 
 /** "Not now" is not "never": after two weeks it asks once more. Then the switch in your room is the place for it. */
@@ -157,7 +159,9 @@ export function Life() {
       tap();
     };
   }, []);
+  useNews(where);
   useMissedLinks();
+  useMatches();
   useArrivals();
   return null;
 }

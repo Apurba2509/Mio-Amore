@@ -3,13 +3,17 @@ import { FlashList } from '@shopify/flash-list';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { memo, useCallback, useMemo } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useList, useThem, useToday } from '@/data';
+import { useHome, useList, useSession, useThem, useToday } from '@/data';
+import { Book } from '@/features/year/Book';
+import { dayOf } from '@/lib/dates';
+import { enter } from '@/lib/enter';
+import { yearsToTell } from '@/lib/year';
 import { Arrow } from '@/paper/Calendar';
 import { DOCK_H } from '@/paper/Dock';
-import { Fibre, Ink, Keep, Label, Stitched, usePaper } from '@/paper/kit';
+import { Fibre, Ink, Keep, Label, Press, Stitched, usePaper } from '@/paper/kit';
 import { sheet } from '@/paper/Over';
 import { UnderClock } from '@/paper/UnderClock';
 
@@ -50,6 +54,9 @@ export const Album = memo(function Album({ mine }: { mine?: boolean }) {
   const data = useMemo(() => leaves(all), [all]);
   const loved = useMemo(() => new Set(reacts.filter((r) => r.d.e).map((r) => r.d.on)), [reacts]);
   const then = useMemo(() => onThisDay(all, today)[0], [all, today]);
+  const { couple } = useSession();
+  const since = useHome()?.since ?? dayOf(couple?.at ?? Date.now());
+  const years = useMemo(() => (mine || !couple ? [] : yearsToTell(since, today)), [couple, mine, since, today]);
   const render = useCallback(({ item }: { item: Leaf }) => {
     if (item.t === 'head') {
       return (
@@ -64,6 +71,20 @@ export const Album = memo(function Album({ mine }: { mine?: boolean }) {
             {all.length && !mine ? <Stitched title="Tape something down" onPress={() => void addMemory()} /> : null}
           </View>
           <Letters mine={mine} />
+          {years.length ? (
+            <View>
+              <Ink kind="h2" style={s.lead}>
+                Your years
+              </Ink>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.shelf}>
+                {years.map((y, i) => (
+                  <Press key={y} label={`The little book of ${y}`} tilt={(i % 3) * 1.6 - 1.6} onPress={() => enter(`/year?y=${y}`)}>
+                    <Book year={y} w={92} />
+                  </Press>
+                ))}
+              </ScrollView>
+            </View>
+          ) : null}
           {then ? <Then m={then} today={today} /> : null}
           {all.length || mine ? null : (
             <View style={s.empty}>
@@ -96,7 +117,7 @@ export const Album = memo(function Album({ mine }: { mine?: boolean }) {
         <Spread m={item.m} side={item.side} loved={loved.has(item.id)} onOpen={openMemory} />
       </View>
     );
-  }, [all.length, inset.top, loved, mine, t.soft, them.name, then, today]);
+  }, [all.length, inset.top, loved, mine, t.soft, them.name, then, today, years]);
   return (
     <View style={[s.fill, { backgroundColor: t.ground }]}>
       <StatusBar style={t.night ? 'light' : 'dark'} animated />
@@ -110,6 +131,8 @@ const s = StyleSheet.create({
   fill: { flex: 1 },
   head: { gap: 26 },
   back: { paddingHorizontal: 18, marginBottom: -16 },
+  lead: { marginHorizontal: 22 },
+  shelf: { paddingHorizontal: 24, paddingTop: 12, paddingBottom: 14, gap: 18 },
   top: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', paddingHorizontal: 22, flexWrap: 'wrap', columnGap: 16, rowGap: 8 },
   then: { flexDirection: 'row', alignItems: 'center', gap: 20, paddingHorizontal: 24 },
   thenWords: { flex: 1, gap: 4 },

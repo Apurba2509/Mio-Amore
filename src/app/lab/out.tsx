@@ -10,11 +10,15 @@ import { ScrollView, View } from 'react-native';
 
 import type { Look } from '@/data/look';
 import type { Drawing } from '@/data/types';
+import { strikeOf } from '@/demo/aim';
 import { type Board, paintGame } from '@/features/out/boards';
 import { woolOf } from '@/features/out/box';
 import { paintDays, paintFace, paintNote, paintPrints, paintStamp, paintTicket } from '@/features/out/paint';
 import { momentOf } from '@/features/out/turns';
 import { faceFor } from '@/features/home/casting';
+import { Boats } from '@/games/boats';
+import { Carrom } from '@/games/carrom';
+import { Ludo } from '@/games/ludo';
 import { Four, Pairs, Quilt, replay } from '@/games/rules';
 import { pack } from '@/lib/ink';
 import { Ink } from '@/paper/kit';
@@ -47,6 +51,16 @@ const four = replay(new Four([A, B], A), [3, 3, 2, 4, 4, 2, 5, 1, 2, 3, 4, 5, 1]
 const pairs = new Pairs([A, B], A, 7);
 for (let n = 0; n < 5; n++) pairs.play([pairs.cards.indexOf(n * 2 - (n % 3)), pairs.cards.lastIndexOf(n * 2 - (n % 3))], pairs.turn);
 
+const carrom = new Carrom([A, B], A);
+let chance = 7;
+for (let i = 0; i < 11; i++) carrom.play(strikeOf(carrom, 0.05, () => (chance = (chance * 16807) % 2147483647) / 2147483647), carrom.turn);
+const ludo = new Ludo([A, B], A, 11);
+for (let i = 0; i < 31; i++) ludo.play({ p: ludo.options()[0] ?? -1 }, ludo.turn);
+const boats = new Boats([A, B], A);
+const hidden = [{ at: 9, len: 4 }, { at: 22, len: 3, down: 1 as const }, { at: 33, len: 3 }, { at: 48, len: 2, down: 1 as const }, { at: 59, len: 2 }];
+for (const u of [A, B]) boats.play({ boats: hidden }, u);
+for (const at of [9, 10, 11, 12, 27, 44, 1, 2, 33, 36, 60, 63, 34, 5, 38, 48, 6, 7]) boats.play({ at }, boats.turn);
+
 type Paint = (w: number, h: number) => Promise<Uint8Array | undefined>;
 const sun = { rise: 6.2, set: 17.1 };
 const swim = require('#/assets/demo/swim.jpg') as number;
@@ -72,6 +86,8 @@ const ROWS: [string, Paint][] = [
   ['Note, empty', (w, h) => paintNote({ from: 'Mia', tone: 'blush', cast: looksAside, w, h })],
   ['Quilt', SAMPLES.widget_game[2]], ['Four', play({ kind: 'four', f: four }, 'Four in a row', 'Mia is thinking', 'them')], ['Faces', play({ kind: 'pairs', g: pairs, looks: [ME, THEM] }, 'Faces', 'Your turn', 'me')],
   ['Draw', play({ kind: 'draw', ink: HEARTS }, 'Mia drew it for you', 'What is it?', 'me')], ['Know', play({ kind: 'know' }, 'Do you know me?', 'Your turn', 'me')], ['No game', play(undefined, 'Shall we play?', '', 'me')],
+  ['Carrom', play({ kind: 'carrom', c: carrom, flip: false }, 'Carrom', 'Your turn', 'me')], ['Ludo', play({ kind: 'ludo', l: ludo, flip: false }, 'Ludo', 'Mia is thinking', 'them')], ['Boats', play({ kind: 'boats', b: boats, me: A }, 'Paper boats', 'Your turn', 'me')],
+  ['Cricket', play({ kind: 'cricket', mine: 24, theirs: 13, bats: 'them' }, 'Hand cricket', 'Choose a number', 'me')], ['Tug', play({ kind: 'tug', rounds: [0, 1] }, 'Tug of war', 'Take the rope', 'me')], ['Fold', play({ kind: 'fold', parts: 1 }, 'Head, belly, feet', 'Draw the belly', 'me')],
   ['Stamp', SAMPLES.widget_stamp[2]], ['Stamp, no words', (w, h) => paintStamp({ cast: { ...THEM, ...faceFor('missing') }, tone: 'marina', title: 'Mia misses you', heart: true, w, h })],
   ['Ticket', SAMPLES.widget_ticket[2]], ['Ticket, long', (w, h) => paintTicket({ big: '124', unit: 'more days', title: 'Two weeks in Portugal with the old camera and no plan', when: 'Friday, 30 April 2027', tone: 'butter', pair: [me, them], w, h })],
   ['Prints', SAMPLES.widget_print[2]], ['One print', (w, h) => paintPrints({ shots: [{ photo: wheel, caption: 'stuck at the top' }], w, h })],

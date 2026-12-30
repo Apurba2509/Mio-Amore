@@ -136,7 +136,7 @@ const straight = (fs: Firestore, ref: DocumentReference) => runTransaction(fs, (
 
 const ACCOUNT = 'account';
 /** What belongs to the phone and not to the person. Everything else is forgotten when they go. The widgets are taken down by features/forget.ts, which has to know what hangs. */
-const OF_THE_PHONE = /^(prefs$|wall:|widget:)/;
+const OF_THE_PHONE = /^(prefs$|ran$|wall:|widget:)/;
 /**
  * What belongs to one person and not to the two of them. When they part, the phone forgets all the rest.
  * `firebase:` is the login itself (cloud.ts keeps it in the same place). `sharing-until` stays because it

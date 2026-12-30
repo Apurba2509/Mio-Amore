@@ -24,6 +24,8 @@ export interface LiveState {
   hold?: number;
   /** Finger position 0..1 while in the touch game. */
   tip?: [number, number];
+  /** Rockets sent up over the harbour: how many so far, and the last few of them. Across and down in thousandths, and which shape. */
+  fire?: [n: number, last: [x: number, y: number, shape: number][]];
   /** The game they are sitting at, and how far they are in it right now. */
   at?: string;
   n?: number;
@@ -34,6 +36,8 @@ export interface LiveState {
   /** Where to knock when their app is closed. See features/out/push.ts. */
   push?: { to: string; os: 'ios' | 'android' };
   tz?: number;
+  /** Which version of the app they have. Phones before 1.1.1 do not say. */
+  v?: string;
 }
 
 const BEAT = 45_000;
@@ -106,7 +110,7 @@ export class Live {
   connect(route: NonNullable<Live['route']>, remembered?: LiveState) {
     this.disconnect();
     this.route = route;
-    this.theirs = remembered ? { ...remembered, on: false, typing: undefined, hold: undefined, tip: undefined, at: undefined, n: undefined } : undefined;
+    this.theirs = remembered ? { ...remembered, on: false, typing: undefined, hold: undefined, tip: undefined, at: undefined, n: undefined, fire: undefined } : undefined;
     let first = true;
     this.stop = onSnapshot(
       doc(route.fs, 'couples', route.couple, 'live', route.them),
@@ -148,14 +152,14 @@ export class Live {
 
   /** The last word before signing out: not here any more, and nowhere on the map. Without a signal it can not wait for ever. */
   async goodbye() {
-    this.mine = { on: false, seen: Date.now(), tz: this.mine.tz };
+    this.mine = { on: false, seen: Date.now(), tz: this.mine.tz, v: this.mine.v };
     await Promise.race([this.flush(), new Promise((ok) => setTimeout(ok, 1500))]);
   }
 
   /** For the next person, or for nobody: where I am and what I am doing was only for the one before. */
   forget() {
-    const { on, tz, push } = this.mine;
-    this.mine = { on, tz, push, seen: 0 };
+    const { on, tz, push, v } = this.mine;
+    this.mine = { on, tz, push, v, seen: 0 };
   }
 
   /** `now` skips the short wait, for things a person is watching happen. */

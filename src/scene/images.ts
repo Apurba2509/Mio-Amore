@@ -1,4 +1,4 @@
-import { type SkImage, Skia } from '@shopify/react-native-skia';
+import { type SkImage, Skia, useImage } from '@shopify/react-native-skia';
 import { Asset } from 'expo-asset';
 import { useEffect, useMemo, useState } from 'react';
 
@@ -21,6 +21,17 @@ function load(name: SpriteName): Promise<void> {
     loading.set(name, p);
   }
   return p;
+}
+
+/**
+ * Any picture for a drawing: one that came with the app, a file, or one written out in letters (`data:`).
+ * On Android Skia alone cannot open the last kind, and it says nothing: the picture is simply missing.
+ */
+export function useSkImage(source: number | string | undefined): SkImage | null {
+  const letters = typeof source === 'string' && source.startsWith('data:') ? source : undefined;
+  const opened = useImage(letters ? null : (source ?? null));
+  const read = useMemo(() => (letters ? Skia.Image.MakeImageFromEncoded(Skia.Data.fromBase64(letters.slice(letters.indexOf(',') + 1))) : null), [letters]);
+  return read ?? opened;
 }
 
 export type Pictures = (name: SpriteName) => SkImage | undefined;

@@ -27,14 +27,14 @@ signature to commits. Shut the Android emulator down when you are done with it.
 | Folder | What lives there |
 | --- | --- |
 | `src/app` | Screens (Expo Router). `(rooms)/` are the five rooms of the dock: Home, Together, Memories, Piazza (and Chat, which opens over them). `lab/` holds design pages |
-| `src/features` | What screens are made of, one folder each: `start` (signing up, codes), `home`, `chat`, `memories` (album, letters), `together` (jar, wishes), `map`, `piazza`, `you` (settings, lock), `out` (below) |
+| `src/features` | What screens are made of, one folder each: `start` (signing up, codes), `home`, `chat`, `memories` (album, letters), `year` (the show of a year, `year/show`), `news` (how people hear of something new), `together` (the shelf with games, cards with ideas, jar, wishes), `map`, `piazza`, `you` (settings, lock), `out` (below) |
 | `src/features/out` | Everything outside the app: widgets, notifications, and what happens while it is closed. Read `out/README.md` before touching it |
 | `src/features/Life.tsx` | Runs as long as the app is open: waking up, arrivals, keys for a new phone |
 | `src/games` | Rules and whose turn it is (`rules.ts`, `table.ts`, pure and tested), the board for each game, the seats around it, and what you play for |
 | `src/paper` | The interface: paper, stamps, tickets, buttons, switches, sheets, the dock, marbled paper |
 | `src/scene` | The living harbour: light, sky, sea, otters, village |
 | `src/data` | Storage, sync, encryption, accounts, couple codes, surprises, the public feed and its outbox |
-| `src/content` | Words: 210 daily questions, 20 moods, letters to open when, games, little gestures |
+| `src/content` | Words: 210 daily questions, 20 moods, letters to open when, games, 55 things to do, little gestures |
 | `src/lib` | Opening pages (`enter.ts`) and small pure helpers: dates, distance, sunrise, street tiles (`mvt.ts`) and finding the way (`ways.ts`) |
 | `src/feel` | Vibration and sounds. Screens call `feel.kiss()`, never the raw APIs |
 | `src/theme` | Type and motion constants |
@@ -59,9 +59,20 @@ is the switch. `Keep` is a felt keepsake. `Portrait` is an otter's face, and
   Firebase from a screen.
 - Every kind of document is listed in `src/data/types.ts`. A document has one
   writer whenever possible, so two phones never fight over it.
-- `src/content/questions.ts` is append-only: answers refer to positions.
+- `src/content/questions.ts` and `ideas.ts` are append-only: answers refer to positions.
+- With every version that people will notice, change `src/content/news.ts` and `features/news/Page.tsx`. Nobody finds
+  anything new by themselves: the pop-up, the cards on Home and the flags all come from there.
 - Animation code (`'worklet'`) runs on another thread. It may not call ordinary
   functions; work values out beforehand.
+- A style with a `transform` counts as changed every time it is worked out. So it never reads a clock that always runs,
+  but its own small part of it that sleeps before and after (`year/show/time.ts`).
+- In Skia a finished `Picture` ignores the `opacity` of its `Group`, and `data:` addresses do not open on Android
+  (`useSkImage` does it). In a browser both look fine.
+- Never `x.set(…)` and then `x.get()` in the same breath: on a phone that is still the old value.
+- What stands below a heading asks where the heading ends (`useEnd` in `year/show/scenes1.tsx`), and does not guess it
+  as a share of the screen.
+- What runs for every picture is written plainly: no `const [x, y] = [...]`, no `map` in a loop. On the phone each of them
+  costs. And many things that move together are one Skia drawing, not many views (`boards/Carrom.tsx` has the numbers).
 - A spring always names its mass (`SPRING` in `src/theme/motion.ts`, or
   `.springify().mass(...)`). The library's default is 4 times heavier than you think.
 - Code marked `'widget'` runs in a third place, with no access to anything
@@ -104,7 +115,7 @@ is the switch. `Keep` is a felt keepsake. `Portrait` is an otter's face, and
 `npm run typecheck`, `npm run lint`, `npm test`, and if you touched `src/data`,
 `npm run test:cloud`. Then use it the way a person would, by day (`/?h=10`) and
 by night (`/?h=22`). `/lab/guest` opens Home straight away with the pretend
-couple.
+couple; `?news=1` as after an update, `?young=3` as a couple three days old, `?go=year%3Fy%3D2026` straight into the show.
 
 ---
 

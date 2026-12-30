@@ -91,6 +91,10 @@ export interface DocMap {
   gift: { of: string; opens: number; /** They see a parcel. Otherwise the app says nothing. */ wrapped?: 1; /** It is a letter: its envelope may be seen. */ letter?: 1 };
   wish: { title: string; note?: string; done?: Day; memory?: string; icon: string };
   reason: { text: string };
+  /** What was in front of me today, straight from the camera. One a day for each of us, id: glance:<day>:<uid>. */
+  glance: { day: Day; photo: Photo };
+  /** What I have said to the cards with things to do (content/ideas.ts). One sheet for each of us, id: deck:<uid>. The other one hears of a yes only if there are two. */
+  deck: { yes: number[]; no: number[] };
 
   /** `stake`: what you play for. The one who loses owes it until it is `paid`. */
   game: { g: string; setup: GameSetup; over?: { won?: Uid; tie?: 1; score?: number }; stake?: string; paid?: 1 };

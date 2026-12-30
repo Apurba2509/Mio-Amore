@@ -3,7 +3,7 @@ import { memo, type ReactNode, type RefObject, useCallback, useEffect, useMemo, 
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, { Easing, type SharedValue, useAnimatedProps, useAnimatedStyle, useDerivedValue, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
-import Svg, { Path } from 'react-native-svg';
+import Svg, { G, Path } from 'react-native-svg';
 import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
 
 import { DYE_NAMES, type Dye } from '@/data/look';
@@ -97,10 +97,24 @@ export const InkLive = memo(function InkLive({ ink, width }: { ink: Drawing; wid
 const THICK = [12, 24, 44];
 const TALL = 1060;
 
-export function DoodlePad({ onDone, onChange, start, to, middle, plain, button = 'Send it' }: { onDone: (d: Drawing) => void; /** After every stroke. */ onChange?: (d: Drawing) => void; /** To go on where I stopped. */ start?: Drawing; to: string; /** Instead of the button, if there is nothing to send. */ middle?: ReactNode; /** Something else says already what it is for. */ plain?: boolean; button?: string }) {
+/** A strip that has been folded: what shows of the part above it, and where one may draw over the edge. */
+export interface Strip {
+  /** How high the sheet is, if it is 1000 wide. */
+  tall: number;
+  /** So much of the part above can be seen at the top, and so much of this one will be seen by whoever draws the next. */
+  peek: number;
+  above?: Drawing;
+  /** There comes something below it. */
+  on: boolean;
+  /** As much as fits on it. */
+  most: number;
+}
+export function DoodlePad({ onDone, onChange, start, to, middle, plain, strip, hint = 'with a finger, in wool', button = 'Send it' }: { onDone: (d: Drawing) => void; /** After every stroke. */ onChange?: (d: Drawing) => void; /** To go on where I stopped. */ start?: Drawing; to: string; /** Instead of the button, if there is nothing to send. */ middle?: ReactNode; /** Something else says already what it is for. */ plain?: boolean; strip?: Strip; /** What stands on it as long as it is empty. */ hint?: string; button?: string }) {
   const t = usePaper();
   const win = useWindowDimensions();
-  const w = Math.min(win.width - 44, 516, (win.height * (plain ? 0.46 : 0.5) * 1000) / TALL);
+  const tall = strip?.tall ?? TALL;
+  const w = Math.min(win.width - 44, 516, (win.height * (plain ? 0.46 : 0.5) * 1000) / tall);
+  const above = useMemo(() => strip?.above?.s.map((q) => ({ c: q.c, b: q.b, d: line(unpack(q.p)) })), [strip?.above]);
   const [strokes, setStrokes] = useState<(Drawing['s'][number] & { d: string })[]>(() => start?.s.map((k) => ({ ...k, d: line(unpack(k.p)) })) ?? []);
   const [c, setC] = useState<Dye>('cherry');
   const [b, setB] = useState(1);
@@ -124,9 +138,9 @@ export function DoodlePad({ onDone, onChange, start, to, middle, plain, button =
   useEffect(() => {
     if (said.current === strokes) return;
     said.current = strokes;
-    onChange?.({ h: TALL, s: strokes.map(({ c: col, b: thick, p }) => ({ c: col, b: thick, p })) });
-  }, [onChange, strokes]);
-  const full = strokes.reduce((n, s) => n + s.p.length, 0) > MOST;
+    onChange?.({ h: tall, s: strokes.map(({ c: col, b: thick, p }) => ({ c: col, b: thick, p })) });
+  }, [onChange, strokes, tall]);
+  const full = strokes.reduce((n, s) => n + s.p.length, 0) > (strip?.most ?? MOST);
   const keep = (p: number[], n: number) => {
     if (p.length < 2) return;
     const packed = pack(p);
@@ -154,14 +168,14 @@ export function DoodlePad({ onDone, onChange, start, to, middle, plain, button =
     onUpdate: (e) => {
       'worklet';
       const p = pts.get();
-      const [x, y] = [Math.max(0, Math.min(1000, e.x * k)), Math.max(0, Math.min(1060, e.y * k))];
+      const [x, y] = [Math.max(0, Math.min(1000, e.x * k)), Math.max(0, Math.min(tall, e.y * k))];
       if (Math.hypot(x - p[p.length - 2], y - p[p.length - 1]) > 5) pts.set([...p, x, y]);
     },
     onFinalize: (e) => {
       'worklet';
       // A quick stroke ends where the finger left the paper, not where it was heard of last.
       const p = pts.get();
-      const [x, y] = [Math.max(0, Math.min(1000, e.x * k)), Math.max(0, Math.min(1060, e.y * k))];
+      const [x, y] = [Math.max(0, Math.min(1000, e.x * k)), Math.max(0, Math.min(tall, e.y * k))];
       if (!e.canceled && p.length > 1 && Math.hypot(x - p[p.length - 2], y - p[p.length - 1]) > 5) pts.set([...p, x, y]);
       scheduleOnRN(keep, pts.get(), nth.get());
     },
@@ -170,11 +184,15 @@ export function DoodlePad({ onDone, onChange, start, to, middle, plain, button =
     <View style={s.pad}>
       {plain ? null : <Ink kind="h2">Draw something for {to}</Ink>}
       <GestureDetector gesture={pan}>
-        <View style={[s.sheet, { width: w, height: (w * TALL) / 1000, backgroundColor: t.cream.bg }, rest(t, 2)]} accessible accessibilityLabel="Drawing paper">
+        <View style={[s.sheet, { width: w, height: (w * tall) / 1000, backgroundColor: t.cream.bg }, rest(t, 2)]} accessible accessibilityLabel="Drawing paper">
           <View style={s.under}>
             <Fibre card strength={0.8} />
           </View>
-          <Svg width={w} height={(w * TALL) / 1000} viewBox={`0 0 1000 ${TALL}`}>
+          <Svg width={w} height={(w * tall) / 1000} viewBox={`0 0 1000 ${tall}`}>
+            {/* Only the ends of what lies above the fold. */}
+            {strip && above ? <G transform={`translate(0 ${strip.peek - tall})`}>{above.map((q, i) => <Path key={i} d={q.d} stroke={wool(q.c)} strokeWidth={q.b} strokeLinecap="round" strokeLinejoin="round" fill="none" />)}</G> : null}
+            {strip && above ? <Path d={`M0 ${strip.peek}H1000`} stroke="#B79C8A" strokeWidth={4} strokeDasharray="18 13" strokeLinecap="round" /> : null}
+            {strip?.on ? <Path d={`M0 ${tall - strip.peek}H1000`} stroke="#B79C8A" strokeWidth={4} strokeDasharray="18 13" strokeLinecap="round" /> : null}
             {strokes.map((q, i) => (
               <Path key={i} d={q.d} stroke={wool(q.c)} strokeWidth={q.b} strokeLinecap="round" strokeLinejoin="round" fill="none" />
             ))}
@@ -187,7 +205,7 @@ export function DoodlePad({ onDone, onChange, start, to, middle, plain, button =
             <View style={s.empty}>
               <Shake n={no}>
                 <Ink kind="hand" color="#B79C8A">
-                  with a finger, in wool
+                  {hint}
                 </Ink>
               </Shake>
             </View>
@@ -205,7 +223,7 @@ export function DoodlePad({ onDone, onChange, start, to, middle, plain, button =
       </View>
       <View style={s.end}>
         <Stitched title="Undo" color={strokes.length ? t.soft : t.line} onPress={() => { feel.tap(); setStrokes((a) => a.slice(0, -1)); }} />
-        {middle ?? <Label title={button} onPress={() => (strokes.length ? onDone({ h: TALL, s: strokes.map(({ c: col, b: thick, p }) => ({ c: col, b: thick, p })) }) : (feel.oops(), setNo(no + 1)))} />}
+        {middle ?? <Label title={button} onPress={() => (strokes.length ? onDone({ h: tall, s: strokes.map(({ c: col, b: thick, p }) => ({ c: col, b: thick, p })) }) : (feel.oops(), setNo(no + 1)))} />}
         <Stitched title="Clear" color={strokes.length ? t.soft : t.line} onPress={() => { feel.tap(); setStrokes([]); }} />
       </View>
       {full ? <Ink soft center>The sheet is full. It is lovely like this.</Ink> : null}

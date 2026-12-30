@@ -54,6 +54,7 @@ async function tell() {
     unread: store.list('msg').filter((m) => m.by === them.uid && saidAt(m) > upTo).slice(-12),
     touches: store.list('touch').filter((t) => t.by === them.uid && t.at > since).map((t) => t.d.k),
     question: { id: q.id, done: !!store.get(`answer:${q.id}:${uid}`) },
+    shown: !!store.get(`glance:${dayOf()}:${uid}`),
     game: (id) => {
       const g = store.get<'game'>(id)?.d;
       return g && { g: g.g, over: !!g.over };

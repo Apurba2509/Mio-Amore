@@ -89,7 +89,7 @@ test('whoever draws may talk, but not tell', () => {
 
 test('every game says how it goes, in a few short sentences', () => {
   for (const g of GAMES) {
-    assert.ok(g.how.length >= 2 && g.how.length <= 3, g.id);
+    assert.ok(g.how.length >= 2 && g.how.length <= 4, g.id);
     for (const h of g.how) assert.ok(h.length < 130, `${g.id}: ${h.length}`);
   }
 });

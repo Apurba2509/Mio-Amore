@@ -3,6 +3,7 @@
  * its own database, so none of it ever touches a real account.
  */
 import { AMORE } from '@/config/brand';
+import { IDEAS } from '@/content/ideas';
 import { questionFor } from '@/content/questions';
 import type { Store } from '@/data/store';
 import type { DocMap, Drawing } from '@/data/types';
@@ -21,6 +22,10 @@ export const DEMO_PHOTOS: Record<string, number> = { 'demo-photo-1': require('#/
 
 export async function openDemo(store: Store) {
   await store.open('preview', DEMO.me);
+  // She has been through the cards already, and said yes to most of them.
+  if (!store.get(`deck:${DEMO.them}`)) store.put('deck', { yes: IDEAS.map((_, i) => i).filter((i) => i % 5 !== 2 && i % 7 !== 4), no: [] }, { id: `deck:${DEMO.them}`, by: DEMO.them });
+  // Every day something is in front of her.
+  if (!store.get(`glance:${dayOf()}:${DEMO.them}`)) store.put('glance', { day: dayOf(), photo: { blob: 'demo-photo-4', w: 760, h: 1164 } }, { id: `glance:${dayOf()}:${DEMO.them}`, by: DEMO.them, at: Date.now() - 26 * 60_000 });
   if (store.get('demo-mine-1')) return DEMO;
   const today = dayOf();
   const now = Date.now();

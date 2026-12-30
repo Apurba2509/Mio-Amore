@@ -47,6 +47,20 @@ export function playAmore() {
       if (herMove(game)) think(game);
     });
   };
+  // A rocket from me, and a moment later one from her, next to it.
+  let mine = 0;
+  const sent: [number, number, number][] = [];
+  const sky = live.subscribe(() => {
+    const n = live.mine.fire?.[0] ?? 0;
+    if (n === mine) return;
+    const fresh = n > mine;
+    mine = n;
+    if (fresh) later(700 + Math.random() * 900, () => {
+      const [x, y] = live.mine.fire?.[1].at(-1) ?? [500, 400];
+      sent.push([Math.max(90, Math.min(910, x + (x > 500 ? -1 : 1) * (150 + Math.random() * 250))), Math.max(150, Math.min(640, y + (Math.random() - 0.5) * 200)), Math.floor(Math.random() * 4)]);
+      live.pretend({ ...live.theirs!, fire: [sent.length, sent.slice(-5)] });
+    });
+  });
   const off = store.onLocal((doc: AnyDoc) => {
     if (doc.by === DEMO.me && !doc.gone && (doc.k === 'game' || doc.k === 'move')) return think(doc.k === 'game' ? doc.id : doc.d.game);
     if (doc.k !== 'msg' || doc.by !== DEMO.me || doc.me || doc.gone || Date.now() - doc.at > 3000) return;
@@ -65,6 +79,7 @@ export function playAmore() {
   });
   return () => {
     off();
+    sky();
     clearInterval(beat);
     spot = { ...DEMO_SPOTS.them };
     live.set({ spot: undefined });

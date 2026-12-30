@@ -20,6 +20,12 @@ const SOUNDS = {
   oops: require('#/assets/sfx/oops.wav'),
   scoop: require('#/assets/sfx/scoop.wav'),
   sparkle: require('#/assets/sfx/sparkle.wav'),
+  rocket: require('#/assets/sfx/rocket.wav'),
+  boom: require('#/assets/sfx/boom.wav'),
+  tock: require('#/assets/sfx/tock.wav'),
+  drop: require('#/assets/sfx/drop.wav'),
+  bat: require('#/assets/sfx/bat.wav'),
+  splash: require('#/assets/sfx/splash.wav'),
 } as const;
 
 export type Sound = keyof typeof SOUNDS;

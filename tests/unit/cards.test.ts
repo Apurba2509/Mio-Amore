@@ -77,6 +77,21 @@ test('games: an invitation, my turn, and the end', () => {
   assert.equal(over[0].url, '/play/g1');
 });
 
+test('the newer games: somebody who waits for me is worth a ring, every single hand and stone is not', () => {
+  const says = (g: string, v: unknown, over = false) => cardsFor([doc('move', { game: 'g1', n: 1, v })], around({ game: () => ({ g, over }) }))[0]?.title;
+  assert.equal(says('cricket', { p: [4] }), 'Amore has chosen a number');
+  assert.equal(says('cricket', { p: [4, 2, 6] }), undefined);
+  assert.equal(says('boats', { boats: [] }), 'Amore has hidden five boats');
+  assert.equal(says('boats', { at: 12 }), 'Your turn');
+  assert.equal(says('tug', { r: [[1, 2]] }), 'Amore has pulled on the rope');
+  assert.equal(says('fold', { s: [{}] }), 'Amore has folded something away');
+  assert.equal(says('fold', { s: [{}, {}, {}] }, true), 'Both creatures are finished');
+  assert.equal(says('carrom', { x: 500 }), 'Your turn');
+  assert.equal(says('ludo', { p: 1 }), 'Your turn');
+  // What was chosen, and where the boats lie, is not said.
+  assert.doesNotMatch(JSON.stringify(cardsFor([doc('move', { game: 'g1', n: 1, v: { p: [4] } })], around({ game: () => ({ g: 'cricket', over: false }) }))), /4|four/);
+});
+
 test('a drawing rings once, when it is done: not at every stroke, and not at every guess', () => {
   const ink = { h: 1060, s: [] };
   const game = () => ({ g: 'draw', over: false });

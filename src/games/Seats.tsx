@@ -13,6 +13,7 @@ import type { TouchKind } from '@/data/types';
 import { onTouched } from '@/features/arrivals';
 import { REACT } from '@/features/home/casting';
 import { feel } from '@/feel';
+import { useStayOn } from '@/lib/stay';
 import type { KeepName } from '@/paper/keep';
 import { Ink, Keep, Thread } from '@/paper/kit';
 import { Portrait } from '@/paper/portrait';
@@ -56,7 +57,7 @@ function Seat({ who, turn, count, colour, mood, hit, here, note, onPress, box }:
   );
 }
 
-export function Seats({ id, me, them, turn, over, counts, colours, moods, children }: { id: string; me: Someone; them: Someone; turn: 'me' | 'them' | 'over'; over: boolean; counts?: [number, number]; colours: [string, string]; moods: [Mood, Mood]; /** What is said between them. */ children: ReactNode }) {
+export function Seats({ id, me, them, turn, over, counts, colours, moods, hush, children }: { id: string; me: Someone; them: Someone; turn: 'me' | 'them' | 'over'; over: boolean; counts?: [number, number]; colours: [string, string]; moods: [Mood, Mood]; /** Without the hint that one can throw a kiss, where one throws something else already. */ hush?: boolean; /** What is said between them. */ children: ReactNode }) {
   const { demo } = useSession();
   const awake = useAwake();
   const { theirs, online } = useLive();
@@ -67,6 +68,8 @@ export function Seats({ id, me, them, turn, over, counts, colours, moods, childr
   const their = useRef<Box>(null);
   const last = useRef(0);
 
+  // While the other one aims or draws, nobody touches this screen. It must not go dark over that.
+  useStayOn(awake && there && !over);
   // "At the table" on the other phone, for as long as I look at it.
   useEffect(() => {
     if (!awake) return;
@@ -95,7 +98,7 @@ export function Seats({ id, me, them, turn, over, counts, colours, moods, childr
   return (
     <View style={s.all}>
       <View style={s.row}>
-        <Seat box={mine} who={me} turn={say} count={counts?.[0]} colour={colours[0]} mood={moods[0]} hit={hits.me} onPress={() => { feel.tap(); setOpen(!open); }} note={!open && !say && !over && !hits.me ? 'tap to throw' : undefined} />
+        <Seat box={mine} who={me} turn={say} count={counts?.[0]} colour={colours[0]} mood={moods[0]} hit={hits.me} onPress={() => { feel.tap(); setOpen(!open); }} note={!open && !say && !over && !hits.me && !hush ? 'tap to throw' : undefined} />
         <View style={s.say}>{children}</View>
         <Seat box={their} who={them} turn={turn === 'them' && !over} count={counts?.[1]} colour={colours[1]} mood={moods[1]} hit={hits.them} here={there} note={there && !demo ? 'at the table' : undefined} />
       </View>

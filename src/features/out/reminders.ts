@@ -3,11 +3,12 @@
  * they arrive without internet, and pure, so it can be tested.
  *
  * Never more than one a day: when two dates come closer on the same morning,
- * they share one. Nothing during quiet hours, with one exception that people
- * are glad about: on the evening before a birthday begins.
+ * they share one. Nothing during quiet hours, with two exceptions that people
+ * are glad about: on the evening before a birthday begins, and on the last one of the year.
  */
 import type { Day } from '@/data/types';
 import { addDays, clock12, dateOf } from '@/lib/dates';
+import { FROM } from '@/lib/year';
 
 export interface Dated {
   id: string;
@@ -26,6 +27,8 @@ export interface Reminder {
   at: number;
   title: string;
   body: string;
+  /** The page it opens. Home, if it does not say. */
+  to?: string;
 }
 
 /** Days before, for each kind. A birthday starts early: presents take time. */
@@ -59,5 +62,19 @@ export function remindersFor(dates: Dated[], now: number, o: { quiet: boolean; q
   return out.sort((a, b) => a.at - b.at).slice(0, max);
 }
 
+/** The fireworks over the harbour. Said early, because the phone may be up to an hour late with it. */
+export function lastEvening(now: number): Reminder[] {
+  const year = new Date(now).getFullYear();
+  const when = at(`${year}-12-31`, 22, 30);
+  return when > now ? [{ id: `eve:year:${year + 1}`, at: when, title: 'Fireworks at midnight', body: `Over your harbour, for the two of you. Come down to the water before ${year + 1} does.` }] : [];
+}
+
+/** The show of the year is ready: in the evening of the day it first lies on Home. */
+export function showIsReady(now: number): Reminder[] {
+  const year = new Date(now).getFullYear();
+  const when = at(`${year}-${FROM}`, 19, 30);
+  return when > now ? [{ id: `show:${year}`, at: when, title: `Our ${year} is ready`, body: 'Every kiss, every word, every game of it. Best seen together.', to: `/year?y=${year}` }] : [];
+}
+
 /** The same dates in the same order give the same text, so nothing is set twice for no reason. */
-export const signature = (list: Reminder[]) => list.map((r) => `${r.id}|${r.at}|${r.title}|${r.body}`).join('\n');
+export const signature = (list: Reminder[]) => list.map((r) => `${r.id}|${r.at}|${r.title}|${r.body}|${r.to ?? ''}`).join('\n');

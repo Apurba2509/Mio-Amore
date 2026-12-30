@@ -161,6 +161,20 @@ function perforated(w: number, h: number, r = 2.7, gap = 7.6) {
   return `${d}Z`;
 }
 
+/** The paper of a postage stamp, with its teeth. */
+export function Teeth({ w, h, color, gap = 6.4, r = 2.1 }: { w: number; h: number; color?: string; gap?: number; r?: number }) {
+  const t = usePaper();
+  const d = useMemo(() => perforated(w, h, r, gap), [gap, h, r, w]);
+  return (
+    <Svg width={w + 8} height={h + 8} style={s.abs as never}>
+      <G x={t.lean * 1.4} y={2.2}>
+        <Path d={d} fill={`rgba(${t.shade},${t.night ? 0.45 : 0.2})`} />
+      </G>
+      <Path d={d} fill={color ?? (t.night ? '#EFE1CB' : '#FFFBF2')} />
+    </Svg>
+  );
+}
+
 /** Somebody's face, today's feeling and when they said so. */
 export function Stamp({ cast, mood, when, width = 112, tone = 'marina', tilt = 0, onPress, label: say }: { cast: Cast; mood: string; when?: string; width?: number; tone?: CardName; tilt?: number; onPress?: () => void; label: string }) {
   const t = usePaper();

@@ -6,7 +6,7 @@ finished, changed or thought of.
 
 Status words: **seen on Android** (used on an emulated phone, mostly with two real
 accounts), **seen in the browser**, **tested** (automatic tests only), **built**
-(written, nobody has watched it work), **open**. Written 27 December 2026, last changed on the 28th.
+(written, nobody has watched it work), **open**. Written 27 December 2026, last changed on the 30th.
 
 ## What Apurba asked for
 
@@ -20,7 +20,11 @@ accounts), **seen in the browser**, **tested** (automatic tests only), **built**
 | Texts | **Seen on Android**: text, photos both ways, voice, drawer, "Write back" from a notification, writing without a signal (it arrives about 3 seconds after the signal is back), stickers, folded notes, drawings, answers. Two real people used it for the first time on 28 December 2026, and what they found is mended in 1.0.2: the page that went up and down by itself, the strip that stayed huge after a long message. Reactions: **seen in the browser**. Messages for later: written and put aside **on Android**, arriving on time is **tested** |
 | Cute moments | **Seen on Android**: album, letters that unfold, a note for the other one's home screen, kisses with the app closed |
 | Live map, both walking, distance, time, the way | **Seen on Android**: real streets, both faces, on foot and by car, also with the app put away |
-| Mini games | All seven **seen on Android**, played to the end against a second account, live. Fingertips too |
+| Mini games | Thirteen, and Fingertips. All **seen on Android** against a second account, live |
+| "More fun, interesting and good mini games" (30 December 2026) | Six new ones, all **seen on Android** and **tested** between two accounts: carrom, hand cricket, paper boats, Ludo, tug of war, and head, belly, feet. They stand on a shelf now, all to be seen at once |
+| "Some more features" (30 December 2026) | Fireworks for two and the turn of the year, a letter that opens at midnight, one photo a day each, cards with things to do: all **seen on Android**. Midnight itself with the finished 1.1.0 code and the emulator's clock set to 31 December. None of it on a real phone yet |
+| "How will the new and existing users get to know that? nobody clicks that inside" (30 December 2026) | **Seen on Android**, also with a real update from 1.1.0 to 1.1.1: the page "What is new" comes up once by itself, then cards lie on Home, each gone as soon as it is tried or put away, and new boxes wear a flag. If one of the two phones is behind, both are told. New couples get none of that, but eight stamps to collect, and fireworks when the sheet is full |
+| "Our 2026 … like a spotify wrapped … make it goated", every year anew, two weeks before and two after New Year (30 December 2026) | **Seen on Android**: a show of up to thirteen pages with its own waltz and a poster to share. With the pretend couple's full year and with two real accounts that were one day old, on a large and on a small phone, opened from the closed app, with the clock on 5 and on 15 January. The counting is **tested**, also where clocks change in summer |
 | Games through the server, each on their own phone | **Seen on Android**, and **tested**: every game between two accounts, played as fast as they can, both writing at once, one going away and coming back |
 | "What is it?" as one knows it from Scribble | **Seen on Android**: almost 500 single words, three to choose from by chance, and none comes again before all others had their turn. 90 seconds, a letter or two that show up. What is said lies below the drawing, the same on both phones: whose face, on their paper, a wrong guess crossed out, "so close!", "yes!". One word is a guess, a sentence is just talk |
 | Short instructions for every game | **Seen on Android**: the first time by themselves, later behind the "?" |
@@ -32,7 +36,7 @@ accounts), **seen in the browser**, **tested** (automatic tests only), **built**
 | For both, only me, or a surprise | Dates, letters, photos: **tested**. The choice when posting to the square: **seen on Android** |
 | Own photo instead of the otter | **Seen on Android**, everywhere a face is shown |
 | No AI look, crafted | A rule for every screen: docs/DESIGN.md |
-| Smooth, familiar to our generation | Measured on the emulator, frames a second while scrolling: Home 51, chat 58 to 60, album 57, Together 50, the gelato game 55. While somebody writes quickly, a letter is heard after 25 ms (270 before 28 December). Back from another app, the first message is with the other one in under a second (up to 14 before). Seven hard flings through hundreds of old messages leave the page empty for 0.4 of 10 seconds (6 before 1.0.2) |
+| Smooth, familiar to our generation | Measured on the emulator, frames a second while scrolling: Home 51, chat 58 to 60, album 57, Together 50, the gelato game 55, a strike at carrom 55 to 60, the show of the year 40 to 60 (on the emulator the graphics card of the PC is what holds it back: our own work takes 6 to 10 ms), the harbour itself 30, with or without the finale of the fireworks. While somebody writes quickly, a letter is heard after 25 ms (270 before 28 December). Back from another app, the first message is with the other one in under a second (up to 14 before). Seven hard flings through hundreds of old messages leave the page empty for 0.4 of 10 seconds (6 before 1.0.2) |
 | Small phones | **Seen on Android** at 360 points wide: the rooms, and the long sheets, where the main button always stays in sight |
 | Uploading never feels like waiting | **Seen on Android**: a photo lies in the chat at once, a post is in the feed at once and goes on by itself with the app closed |
 | Production ready: Firebase, Expo, git | Firebase: accounts, database in Mumbai and rules are live, the Android app is registered. Expo: project, recipe for the stores (`eas.json`) and settings are there, no build has been made there yet. Git: a fresh copy installs from zero and passes every check, and GitHub repeats them after every push |
@@ -206,8 +210,9 @@ Added on 26 December 2026, growing out of the surprises idea:
 Earlier ideas, still planned: letters with wax seals and "open when" tags; a
 date deck; a wish list that turns into memories; a jar of reasons; a private
 notebook of little things; a mixtape; "home safe" walks; private cycle care;
-games (Four Scoops, noughts and crosses, pairs, doodle and guess, secret word,
-truth or dare, wheel, scoop stack, this or that, know me).
+games (noughts and crosses, truth or dare, a wheel that decides). New since 30 December 2026: "Who said it?"
+with old messages of your own, minigolf in the harbour, throwing a ball of wool into tea cups, and a quilt of
+all your moods, one patch for every day.
 
 ## Rules we keep
 
