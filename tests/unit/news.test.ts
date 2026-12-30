@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import { GAMES } from '@/content/games';
@@ -7,6 +8,13 @@ import { dayOf } from '@/lib/dates';
 import { feastOn } from '@/lib/feasts';
 import { type First, FIRSTS, firstsOf, fullOn } from '@/lib/firsts';
 import { older } from '@/lib/version';
+
+test('the app, the name of its file and the list of changes speak of the same version', () => {
+  const { version } = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string };
+  assert.equal(/^ {2}version: '([\d.]+)',$/m.exec(readFileSync('app.config.ts', 'utf8'))?.[1], version);
+  assert.equal(/^## ([\d.]+) /m.exec(readFileSync('CHANGELOG.md', 'utf8'))?.[1], version, 'what is new in it stands on top');
+  assert.ok(!older(version, NEWS.v), 'nobody is told about something that is not in the app yet');
+});
 
 test('which version is older, as a person would say it', () => {
   for (const [a, b] of [['1.0.2', '1.1'], ['1.1.0', '1.1.1'], ['1.9.0', '1.10.0'], ['0.9', '1'], [undefined, '1.1']] as const) assert.ok(older(a, b), `${a} is older than ${b}`);

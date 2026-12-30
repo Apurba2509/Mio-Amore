@@ -16,7 +16,7 @@ not needed for anything.
 
 ## 1. On your Android phone
 
-`builds/mio-amore-release-arm64-v8a.apk` is a finished app file. Send it to both
+`builds/mio-amore-1.1.1.apk` (with the version of `package.json`) is a finished app file. Send it to both
 phones, open it, and allow installing from that source when the phone asks. It
 already talks to the real Firebase project from step 2:
 

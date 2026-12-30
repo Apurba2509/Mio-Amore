@@ -72,6 +72,9 @@ if ($Mode -eq 'release') {
 }
 
 New-Item -ItemType Directory -Force "$src\builds" | Out-Null
-$out = "$src\builds\mio-amore-$Mode-$($Abi -replace ',', '+').apk"
+# A finished app is called by its version, the way it is handed out under Releases.
+$version = (Get-Content "$src\package.json" -Raw | ConvertFrom-Json).version
+$name = if ($Mode -eq 'release' -and $Abi -eq 'arm64-v8a') { "mio-amore-$version" } else { "mio-amore-$Mode-$($Abi -replace ',', '+')" }
+$out = "$src\builds\$name.apk"
 Copy-Item "$Bench\android\app\build\outputs\apk\$Mode\app-$Mode.apk" $out -Force
 "Done: $out ($([math]::Round((Get-Item $out).Length / 1MB)) MB)"

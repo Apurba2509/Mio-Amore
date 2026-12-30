@@ -76,14 +76,17 @@ export function Rolling({ t, at, n, size, color, dur = 1.7, w, side = 'center' }
   const type = { fontSize: fit, lineHeight: fit * 1.12, letterSpacing: 0 };
   let k = 0;
   const digits = text.replace(/\D/g, '').length;
+  // Before its time nothing stands there, not even a row of zeros.
+  const comes = useSeg(t, at, 0.16);
+  const there = useAnimatedStyle(() => ({ opacity: comes.get() }));
   return (
-    <View accessible accessibilityRole="text" accessibilityLabel={text} style={[s.number, { alignSelf: SIDE[side] }]}>
+    <Animated.View accessible accessibilityRole="text" accessibilityLabel={text} style={[s.number, { alignSelf: SIDE[side] }, there]}>
       {[...text].map((c, i) => {
         if (!/\d/.test(c)) return <Ink key={i} kind="huge" color={color} style={type} maxFontSizeMultiplier={1}>{c}</Ink>;
         const from = k++;
         return <Digit key={i} t={t} at={at + from * 0.07} d={Number(c)} turns={from === 0 && digits > 1 ? 0 : 1} dur={dur + from * 0.16} type={type} color={color} />;
       })}
-    </View>
+    </Animated.View>
   );
 }
 
